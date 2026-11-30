@@ -10,12 +10,10 @@ zips on one release is what broke the in-launcher updater, because the
 engine caches release assets per REPO and could not tell them apart. Shop
 Events was folded in; there is one mod and one zip now.
 
-## 0.9.6
+## 0.9.7
 
-(0.9.5 was built but never published: its zip carried a test file. 0.9.6 is
-the same change without it.)
-
-**Updating from 0.8.8?** Fifteen new balls on Gold, Silver and Crystal:
+**Updating from 0.8.8?** Sixteen new balls on Gold, Silver and Crystal:
+DARK BALL (below), plus fifteen more:
 the five Hisuian balls made in the BALL CASE (FEATHER, WING, JET, LEADEN,
 GIGATON), SNEAK BALL, FISHING BALL, BOOST BALL, BOOMRANGBALL, BOMBOMB BALL,
 CHASE BALL, STONE BALL, MAGMA BALL, AQUA BALL and PLASMA BALL -- what each
@@ -24,7 +22,20 @@ Crystal Ball's keep-or-release screen look like the game's own menus, a
 released Crystal Ball catch gives back what it was holding, TAKE BACK returns
 every kind of ball that fits, free balls go to your PC when the ball pocket is
 full, Kurt hands over the case even with a full ball pocket, your item PC has
-no limit (below), and the fixes in 0.9.3 and 0.9.4.
+no limit (0.9.6), and the fixes in 0.9.3 and 0.9.4.
+
+**New in 0.9.7:** DARK BALL. Beat a Team Rocket Grunt or Executive and they
+sometimes drop one. It catches at three times the usual odds, and with
+Shadow Pokemon installed the Pokemon comes out a Shadow Pokemon, to be
+purified like any other. Legendary and story Pokemon are never turned:
+they are simply caught. Without Shadow Pokemon it is just a strong ball.
+Also: when a free ball goes to your PC, it now follows the PC's own rules
+exactly (shared item helper update).
+
+## 0.9.6
+
+(0.9.5 was built but never published: its zip carried a test file. 0.9.6 is
+the same change without it.)
 
 **New in 0.9.6:** on Gold, Silver and Crystal your item PC now holds
 everything: any number of kinds, and any number of each. A full PC no longer

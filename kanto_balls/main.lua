@@ -78,7 +78,7 @@
 -- versioning with shop_events.)
 
 return function(mod)
-  local VERSION = "0.9.6"
+  local VERSION = "0.9.7"
   -- 0.9.1: 0.9.0 with two comments reworded for modkit's MK301 lint;
   -- 0.9.0 was pushed but never built.
   -- 0.9.0: ROUND 2, the first batch of the approved new balls
@@ -323,6 +323,13 @@ return function(mod)
     { id = "CHASE_BALL", name = "CHASE BALL", price = 1200, shelf = "mart",
       desc = "Good on runners.\nA miss pins them.",
       body = { 176,  48, 112 }, accent = { 120, 120, 128 } },
+    -- DARK BALL (0.9.7): Rocket drop only -- shelf "rocket"
+    -- matches no shop, so only [DEV] CHEAP BALLS sells it.  The catch comes
+    -- out a Shadow Pokemon through Shadow Pokemon's markShadow (see the
+    -- DARK BALL block below).  Colours from drafts-2026-11-24/balls.json.
+    { id = "DARK_BALL", name = "DARK BALL", price = 1000, shelf = "rocket",
+      desc = "Great odds, but\ncatches go SHADOW.",
+      body = {  40,  24,  48 }, accent = { 168,  32,  64 } },
     { id = "STONE_BALL", name = "STONE BALL", price = 1000, shelf = "mart",
       desc = "Good on ROCK types\nbut slow to start.",
       body = { 152, 144, 128 }, accent = { 216, 208, 192 } },
@@ -1878,6 +1885,10 @@ return function(mod)
         return hasAnyType(targetDef, { "WATER", "ICE" }) and 2.5 or 1
       elseif ball == "PLASMA_BALL" then
         return hasAnyType(targetDef, { "ELECTRIC", "STEEL" }) and 2.5 or 1
+      elseif ball == "DARK_BALL" then
+        -- 3x, unconditional (BALL_DRAFTS.md section B).  The Shadow side
+        -- is a pokemon.caught listener, not part of the odds.
+        return 3
       end
       -- SNEAK, FISHING, BOOMERANG, BOMB-BOMB: plain odds; their effect is
       -- what happens AFTER a miss.
@@ -2211,6 +2222,109 @@ return function(mod)
 
       -- PREMIER, HEAL, LUXURY, CHERISH, CRYSTAL, GS: plain odds.
       return next_(ball, mon, def, o)
+    end)
+  end
+
+  ----------------------------------------------------------------------
+  -- DARK BALL (0.9.7) -- two halves, Gen 2 only.
+  --
+  -- 1. THE DROP.  Beating a Team Rocket trainer (classId GRUNTM, GRUNTF,
+  --    EXECUTIVEM, EXECUTIVEF -- the constants World:startScriptedBattle
+  --    puts on opts.trainer.classId) rolls DARK_DROP_IN.  The line rides the
+  --    Battle's own event queue: gen2 Battle:endBattle("win") emits
+  --    battle.ended right after the defeat text and prize money were
+  --    queued (Battle.lua ~3962-3975), so an emit() here lands after them
+  --    on the same screen.  The UI's second battle.ended (completeBattle)
+  --    carries the screen, not the Battle, and is skipped by the emit and
+  --    trainer checks.  Battle Tower battles never drop.
+  --    TODO/CONFIRM the odds (2026-11-30).
+  --
+  -- 2. THE CATCH.  Contract shadow-pokemon-markshadow (
+  --    accepted by Shadow Pokemon 2026-11-30): at the catch,
+  --    mod.find("shadow_pokemon").exports.markShadow(mon, { source =
+  --    "kanto_balls:dark_ball" }), pcall-wrapped and UNGATED -- with
+  --    Shadow Pokemon absent the catch is an ordinary Pokemon.  Shadow sets
+  --    every field; this side only decides what is never sent: a legendary
+  --    (catch rate <= LEGENDARY_RATE), a story Pokemon (any scripted wild
+  --    battle, or a wBattleType other than normal / fish / tree), or a
+  --    Pokemon carrying snagGuard.  pokemon.caught fires after the mon is
+  --    in its party or box slot (ui/gen2/BattleState.lua ~3724), so the
+  --    fields land on the stored record.
+  ----------------------------------------------------------------------
+  if GEN2 then
+    local DARK_DROP_IN = 10
+    local ROCKET_CLASSES = {
+      GRUNTM = true, GRUNTF = true, EXECUTIVEM = true, EXECUTIVEF = true,
+    }
+    local DARK_LINE = "The ROCKET dropped\na DARK BALL!"
+    -- wBattleType values that are ordinary wild encounters
+    -- (battle/gen2/Battle.lua: NORMAL 0, FISH 4, TREE 8).
+    local PLAIN_TYPES = { [0] = true, [4] = true, [8] = true }
+
+    mod.events:on("battle.ended", function(p)
+      local b = p and p.battle
+      if p == nil or p.result ~= "win" or type(b) ~= "table" then return end
+      if type(b.emit) ~= "function" or type(b.trainer) ~= "table" then return end
+      if b.inBattleTowerBattle then return end
+      local cls = b.trainer.classId or b.trainer.class
+      if not ROCKET_CLASSES[cls] then return end
+      if love.math.random(DARK_DROP_IN) ~= 1 then return end
+      local ok, where = pcall(Overflow.give, mod, "DARK_BALL", 1)
+      if not ok or not where then
+        Runtime.reportError("kanto_balls",
+          "DARK BALL drop: " .. tostring(ok and "no room" or where))
+        return
+      end
+      b:emit({ kind = "message", text = DARK_LINE })
+      if where == "pc" then b:emit({ kind = "message", text = Overflow.LINE }) end
+    end)
+
+    -- Scripted wild battles (Sudowoodo, Snorlax, the Lake of Rage
+    -- Gyarados...) come through World:startScriptedBattle with no trainer
+    -- record.  Flag the next battle.started; stash-originals wrap.
+    local scriptedNext = false
+    local storyBattles = setmetatable({}, { __mode = "k" })
+    local okW, World2 = pcall(require, "src.world.gen2.World")
+    if okW and type(World2) == "table" then
+      World2._kbDarkOriginals = World2._kbDarkOriginals
+        or { startScriptedBattle = World2.startScriptedBattle }
+      local orig = World2._kbDarkOriginals.startScriptedBattle
+      if type(orig) == "function" then
+        World2.startScriptedBattle = function(self, record, wild, ...)
+          if record == nil and wild ~= nil then scriptedNext = true end
+          return orig(self, record, wild, ...)
+        end
+      end
+    end
+
+    mod.events:on("battle.started", function(p)
+      local b = p and p.battle
+      if type(b) ~= "table" or p.kind ~= "wild" then return end
+      local bt = tonumber(p.battleType) or 0
+      if scriptedNext or not PLAIN_TYPES[bt] then storyBattles[b] = true end
+      scriptedNext = false
+    end)
+
+    local function darkAllowed(p)
+      local mon = p.mon
+      if type(mon) ~= "table" or mon.snagGuard then return false end
+      if p.battle and storyBattles[p.battle] then return false end
+      local data = mod.game and mod.game.data
+      local def = data and data.pokemon and data.pokemon[mon.species]
+      local rate = def and def.catchRate or 255
+      return rate > LEGENDARY_RATE
+    end
+    mod.exports._darkAllowed = darkAllowed  -- read by tests/hook_harness.lua
+
+    mod.events:on("pokemon.caught", function(p)
+      if not (p and p.ball == "DARK_BALL") or not darkAllowed(p) then return end
+      local shadow = type(mod.find) == "function" and mod.find("shadow_pokemon")
+      local mark = shadow and shadow.exports and shadow.exports.markShadow
+      if type(mark) ~= "function" then return end
+      local ok, err = pcall(mark, p.mon, { source = "kanto_balls:dark_ball" })
+      if not ok then
+        Runtime.reportError("kanto_balls", "DARK BALL markShadow: " .. tostring(err))
+      end
     end)
   end
 

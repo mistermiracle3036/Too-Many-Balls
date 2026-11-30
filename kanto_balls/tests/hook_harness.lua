@@ -176,7 +176,11 @@ local function engineStubs(generation, versionId, engineLine)
         self.queue = { { kind = "ball-result" }, { kind = "move" } }
       end,
     },
-    ["src.world.gen2.World"] = { useFieldItem = function() return nil end },
+    ["src.world.gen2.World"] = {
+      useFieldItem = function() return nil end,
+      -- 0.9.7 DARK BALL: the scripted-wild flag wraps startScriptedBattle.
+      startScriptedBattle = function(_, record, wild) return record, wild end,
+    },
     -- 0.9.5: lib/pc_nolimit.lua wraps the PC's own deposit.  The real one is
     -- tested against the engine in tests/pc_nolimit_engine_test.lua; this
     -- stub only refuses everything, so the wrap's own add is what lands.
@@ -973,7 +977,8 @@ for _, gen in ipairs({ 1, 2 }) do
         -- the craft tier and the seven canon balls.
         -- 0.9.0: + the 17 ROUND 2 balls on Gen 2 (all obtainable: a shelf
         -- or the BALL CASE).  0.9.2: 15 -- MAGMA/AQUA GREAT removed.
-        local want = (gen == 2) and 35 or 8
+        -- 0.9.7: 16 -- + DARK BALL (a Rocket drop).
+        local want = (gen == 2) and 36 or 8
         if cheap then want = want + 6 end -- GS, BEAST and four artifacts
         local got = Bag_.capacity({}, pocket)
         check(got == base + want,
@@ -2038,7 +2043,7 @@ for _, version in ipairs({
       label .. " GS BALL shelf ownership is wrong")
 
     local cap = rec.stubs["src.inventory.Bag"].capacity({}, "BALL")
-    local expected = version.id == "crystal" and 52 or 53 -- +15 ROUND 2
+    local expected = version.id == "crystal" and 53 or 54 -- +16 ROUND 2 (0.9.7 DARK)
     check(cap == expected,
       ("%s dev headroom is %s, expected %d")
         :format(label, tostring(cap), expected))
@@ -2087,8 +2092,8 @@ for _, mode in ipairs({ "option-off", "custom-pokeballs" }) do
     end
 
     local cap = rec.stubs["src.inventory.Bag"].capacity({}, "BALL")
-    check(cap == 40,
-      ("%s headroom is %s, expected 40 (12 + 13 + 15 ROUND 2)")
+    check(cap == 41,
+      ("%s headroom is %s, expected 41 (12 + 13 + 16 ROUND 2)")
         :format(label, tostring(cap)))
   end
 end
@@ -2107,7 +2112,7 @@ do
       "FEATHER_BALL", "WING_BALL", "JET_BALL", "LEADEN_BALL", "GIGATON_BALL",
       "SNEAK_BALL", "FISHING_BALL", "BOOST_BALL", "BOOMERANG_BALL",
       "BOMB_BOMB_BALL", "CHASE_BALL", "STONE_BALL", "MAGMA_BALL",
-      "AQUA_BALL", "PLASMA_BALL",
+      "AQUA_BALL", "PLASMA_BALL", "DARK_BALL",
     }
     -- 0.9.2: removed; must never register again by accident.
     for _, gone in ipairs({ "MAGMA_GREAT_BALL", "AQUA_GREAT_BALL" }) do
@@ -2168,6 +2173,9 @@ do
       label .. " SNEAK BALL is not the herb shop's alone")
     check(mah1.FISHING_BALL and mah2.FISHING_BALL and not great.FISHING_BALL,
       label .. " FISHING BALL is not Mahogany's alone")
+    for i = 1, 5 do  -- 0.9.7: a Rocket drop, never a shelf
+      check(not stocked(i).DARK_BALL, label .. " a shelf sells DARK BALL")
+    end
     for _, id in ipairs({ "FEATHER_BALL", "WING_BALL", "JET_BALL",
         "LEADEN_BALL", "GIGATON_BALL" }) do
       for i = 1, 5 do
@@ -2389,6 +2397,115 @@ do
           label .. " WING did not consume FEATHER + WHT")
       end
     end
+  end
+end
+
+--------------------------------------------------------------- DARK BALL
+-- 0.9.7: 3x; a Rocket win can drop one; a catch calls
+-- Shadow Pokemon's markShadow unless legendary, story or snagGuarded.
+do
+  local label = "dark ball"
+  local marked = {}
+  local shadowExports = {
+    markShadow = function(mon, def)
+      marked[#marked + 1] = { mon = mon, source = def and def.source }
+      return true
+    end,
+  }
+  local found = { shadow_pokemon = { id = "shadow_pokemon", exports = shadowExports } }
+  local ok, err, rec = loadMod(2, { cheap_balls = false, canon_balls = true },
+    found, "crystal", "crystal")
+  check(ok, label .. " entry chunk -> " .. tostring(err))
+  if ok then
+    check(rec.exports._round2Mult("DARK_BALL", {}, {}) == 3,
+      label .. " multiplier is not 3")
+    local game = fakeGame()
+    game.data.pokemon = game.data.pokemon or {}
+    game.data.pokemon.RATTATA = { catchRate = 255 }
+    game.data.pokemon.LUGIA = { catchRate = 3 }
+    rec.modGame = game
+    local function fire(name, p)
+      for _, fn in ipairs(rec.events[name] or {}) do pcheck(label .. " " .. name, fn, p) end
+    end
+
+    -- The catch.
+    local b1 = {}
+    fire("battle.started", { battle = b1, kind = "wild", battleType = 0 })
+    local rat = { species = "RATTATA" }
+    fire("pokemon.caught", { battle = b1, mon = rat, ball = "DARK_BALL" })
+    check(#marked == 1 and marked[1].mon == rat
+        and marked[1].source == "kanto_balls:dark_ball",
+      label .. " plain catch was not sent to markShadow")
+    fire("pokemon.caught", { battle = b1, mon = { species = "RATTATA" }, ball = "ULTRA_BALL" })
+    check(#marked == 1, label .. " an ULTRA catch was marked")
+    fire("pokemon.caught", { battle = b1, mon = { species = "LUGIA" }, ball = "DARK_BALL" })
+    check(#marked == 1, label .. " a legendary was marked")
+    fire("pokemon.caught", { battle = b1, mon = { species = "RATTATA", snagGuard = "x" },
+      ball = "DARK_BALL" })
+    check(#marked == 1, label .. " a snagGuarded Pokemon was marked")
+    -- A forced battle type (FORCEITEM 10) is a story battle.
+    local b2 = {}
+    fire("battle.started", { battle = b2, kind = "wild", battleType = 10 })
+    fire("pokemon.caught", { battle = b2, mon = { species = "RATTATA" }, ball = "DARK_BALL" })
+    check(#marked == 1, label .. " a FORCEITEM catch was marked")
+    -- A scripted wild battle (no trainer record) is a story battle; the
+    -- flag is spent by that one battle.
+    local W = rec.stubs["src.world.gen2.World"]
+    W.startScriptedBattle({}, nil, { species = 1 })
+    local b3 = {}
+    fire("battle.started", { battle = b3, kind = "wild", battleType = 0 })
+    fire("pokemon.caught", { battle = b3, mon = { species = "RATTATA" }, ball = "DARK_BALL" })
+    check(#marked == 1, label .. " a scripted wild catch was marked")
+    local b4 = {}
+    fire("battle.started", { battle = b4, kind = "wild", battleType = 4 })
+    fire("pokemon.caught", { battle = b4, mon = { species = "RATTATA" }, ball = "DARK_BALL" })
+    check(#marked == 2, label .. " the scripted flag outlived its battle (fish catch not marked)")
+    -- Shadow Pokemon absent: an ordinary catch, no error.
+    found.shadow_pokemon = nil
+    fire("pokemon.caught", { battle = b4, mon = { species = "RATTATA" }, ball = "DARK_BALL" })
+    check(#marked == 2, label .. " marked with Shadow Pokemon absent")
+    -- markShadow throwing must not escape.
+    found.shadow_pokemon = { exports = { markShadow = function() error("boom") end } }
+    fire("pokemon.caught", { battle = b4, mon = { species = "RATTATA" }, ball = "DARK_BALL" })
+
+    -- The drop.  love.math.random is pinned for the roll.
+    local hadLove = rawget(_G, "love")
+    love = hadLove or { math = {} }
+    love.math = love.math or {}
+    local realRandom = love.math.random
+    local roll = 1
+    love.math.random = function() return roll end
+    local function rocketWin(classId, extra)
+      local battle = { events = {}, trainer = { classId = classId } }
+      for k, v in pairs(extra or {}) do battle[k] = v end
+      function battle:emit(e) self.events[#self.events + 1] = e end
+      fire("battle.ended", { battle = battle, result = "win" })
+      return battle
+    end
+    game.save.inventory.DARK_BALL = nil
+    local won = rocketWin("GRUNTM")
+    check(game.save.inventory.DARK_BALL == 1, label .. " GRUNTM win did not drop one")
+    check(won.events[1] and won.events[1].text == "The ROCKET dropped\na DARK BALL!",
+      label .. " drop line missing")
+    for line in ((won.events[1] or {}).text or ""):gmatch("[^\n]+") do
+      check(#line <= 18, label .. " drop line over 18 cols")
+    end
+    rocketWin("EXECUTIVEF")
+    check(game.save.inventory.DARK_BALL == 2, label .. " EXECUTIVEF win did not drop one")
+    rocketWin("YOUNGSTER")
+    check(game.save.inventory.DARK_BALL == 2, label .. " a YOUNGSTER dropped one")
+    rocketWin("GRUNTF", { inBattleTowerBattle = true })
+    check(game.save.inventory.DARK_BALL == 2, label .. " a Battle Tower win dropped one")
+    local lost = { events = {}, trainer = { classId = "GRUNTM" } }
+    function lost:emit(e) self.events[#self.events + 1] = e end
+    fire("battle.ended", { battle = lost, result = "lose" })
+    check(game.save.inventory.DARK_BALL == 2, label .. " a loss dropped one")
+    roll = 2
+    local miss = rocketWin("GRUNTM")
+    check(game.save.inventory.DARK_BALL == 2 and #miss.events == 0,
+      label .. " a failed roll dropped one")
+    love.math.random = realRandom
+    love = hadLove
   end
 end
 
