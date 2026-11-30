@@ -2237,7 +2237,7 @@ return function(mod)
   --    on the same screen.  The UI's second battle.ended (completeBattle)
   --    carries the screen, not the Battle, and is skipped by the emit and
   --    trainer checks.  Battle Tower battles never drop.
-  --    TODO/CONFIRM the odds (2026-11-30).
+  --    1 in 10 (2026-11-30).
   --
   -- 2. THE CATCH.  Contract shadow-pokemon-markshadow (
   --    accepted by Shadow Pokemon 2026-11-30): at the catch,
