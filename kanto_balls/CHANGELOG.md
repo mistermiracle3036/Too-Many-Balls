@@ -10,10 +10,10 @@ zips on one release is what broke the in-launcher updater, because the
 engine caches release assets per REPO and could not tell them apart. Shop
 Events was folded in; there is one mod and one zip now.
 
-## 0.9.7
+## 0.9.8
 
 **Updating from 0.8.8?** Sixteen new balls on Gold, Silver and Crystal:
-DARK BALL (below), plus fifteen more:
+DARK BALL (0.9.7, and its cleansing below), plus fifteen more:
 the five Hisuian balls made in the BALL CASE (FEATHER, WING, JET, LEADEN,
 GIGATON), SNEAK BALL, FISHING BALL, BOOST BALL, BOOMRANGBALL, BOMBOMB BALL,
 CHASE BALL, STONE BALL, MAGMA BALL, AQUA BALL and PLASMA BALL -- what each
@@ -23,6 +23,15 @@ released Crystal Ball catch gives back what it was holding, TAKE BACK returns
 every kind of ball that fits, free balls go to your PC when the ball pocket is
 full, Kurt hands over the case even with a full ball pocket, your item PC has
 no limit (0.9.6), and the fixes in 0.9.3 and 0.9.4.
+
+**New in 0.9.8:** a DARK BALL can be cleansed. Take one to KURT (after
+Slowpoke Well) and he turns it into an ULTRA BALL and shows you how; after
+that, a CLEANSE row in your BALL CASE does it for you, one DARK BALL for one
+ULTRA BALL. With Trainer Journey installed, your choices count: each of your
+first three catches with a DARK BALL leans you Self-interested, and your
+first cleansing leans you Selfless.
+
+## 0.9.7
 
 **New in 0.9.7:** DARK BALL. Beat a Team Rocket Grunt or Executive and they
 sometimes drop one. It catches at three times the usual odds, and with

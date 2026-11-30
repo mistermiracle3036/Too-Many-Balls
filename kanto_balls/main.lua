@@ -78,7 +78,7 @@
 -- versioning with shop_events.)
 
 return function(mod)
-  local VERSION = "0.9.7"
+  local VERSION = "0.9.8"
   -- 0.9.1: 0.9.0 with two comments reworded for modkit's MK301 lint;
   -- 0.9.0 was pushed but never built.
   -- 0.9.0: ROUND 2, the first batch of the approved new balls
@@ -2251,6 +2251,44 @@ return function(mod)
   --    in its party or box slot (ui/gen2/BattleState.lua ~3724), so the
   --    fields land on the stored record.
   ----------------------------------------------------------------------
+  -- 0.9.8 ETHOS (2026-11-30):
+  -- a DARK BALL catch leans Self-interested 1, the first three catches
+  -- only (tags ...:catch1..3); the first DARK BALL swap (Kurt, the case
+  -- row, later the shrine) leans Selfless 1, once (tag ...:swap1).
+  -- Trainer Journey's ethos-axis-two API counts each tag once; the
+  -- counters here only stop us from minting new tags.  Ungated, pcall'd:
+  -- without Trainer Journey nothing happens.
+  local CLEANSE_KEY = "kanto_balls:cleanse"
+  local function journeyLean(fnName, tag)
+    local h = type(mod.find) == "function" and mod.find("trainer_journey")
+    local api = h and h.exports and h.exports.trainer_journey
+    local fn = type(api) == "table" and api[fnName]
+    if type(fn) == "function" then pcall(fn, 1, tag) end
+  end
+  local function leanDarkSwap()
+    if mod.save:get("darkSwapLeaned") then return end
+    mod.save:set("darkSwapLeaned", true)
+    journeyLean("leanSelfless", "kanto_balls:dark_ball:swap1")
+  end
+  -- The one DARK BALL -> ULTRA BALL trade outside the case (Kurt; later
+  -- the shrine).  Pays FIRST, then takes the DARK BALL: a failed payout
+  -- costs the player nothing.  Returns where the ULTRA went, or nil.
+  local function cleanseOneDarkBall(save)
+    local inv = save and save.inventory
+    if not inv or (inv.DARK_BALL or 0) < 1 then return nil end
+    local where = Overflow.give(mod, "ULTRA_BALL", 1)
+    if not where then
+      Runtime.reportError("kanto_balls", "DARK BALL cleanse: no room for the ULTRA BALL")
+      return nil
+    end
+    Bag.remove(save, "DARK_BALL", 1)
+    save.recipeUnlocks = type(save.recipeUnlocks) == "table" and save.recipeUnlocks or {}
+    save.recipeUnlocks[CLEANSE_KEY] = true
+    leanDarkSwap()
+    return where
+  end
+  mod.exports._cleanseOneDarkBall = cleanseOneDarkBall  -- tests/hook_harness.lua
+
   if GEN2 then
     local DARK_DROP_IN = 10
     local ROCKET_CLASSES = {
@@ -2317,7 +2355,16 @@ return function(mod)
     mod.exports._darkAllowed = darkAllowed  -- read by tests/hook_harness.lua
 
     mod.events:on("pokemon.caught", function(p)
-      if not (p and p.ball == "DARK_BALL") or not darkAllowed(p) then return end
+      if not (p and p.ball == "DARK_BALL") then return end
+      -- Every DARK BALL catch leans, Shadow or not ;
+      --  the first three only.
+      local n = tonumber(mod.save:get("darkCatchLeans")) or 0
+      if n < 3 then
+        n = n + 1
+        mod.save:set("darkCatchLeans", n)
+        journeyLean("leanSelfInterested", "kanto_balls:dark_ball:catch" .. n)
+      end
+      if not darkAllowed(p) then return end
       local shadow = type(mod.find) == "function" and mod.find("shadow_pokemon")
       local mark = shadow and shadow.exports and shadow.exports.markShadow
       if type(mark) ~= "function" then return end
@@ -3109,6 +3156,22 @@ return function(mod)
       inputs = { LEADEN_BALL = 1, BLK_APRICORN = 1, GRN_APRICORN = 1 },
     },
   }
+  -- 0.9.8 CLEANSE: 1 DARK BALL -> 1 ULTRA BALL, hidden until Kurt (or,
+  -- later, the ILEX shrine) teaches it -- recipeUnlocks[CLEANSE_KEY],
+  -- the same gate ACE BALL uses.  craft() already pays first and only
+  -- then takes the DARK BALL.  `desc` and `made` override the panel and
+  -- the "Made a X!" line, which assume the output is the label.
+  if GEN2 then
+    RECIPES[#RECIPES + 1] = {
+      id = "ULTRA_BALL",
+      label = "CLEANSE",
+      inputs = { DARK_BALL = 1 },
+      learned = CLEANSE_KEY,
+      desc = "Trade a DARK BALL\nfor an ULTRA BALL.",
+      made = { "Made an", "ULTRA BALL!" },
+      cleanse = true,
+    }
+  end
 
   -- The non-apricorn ingredients of a recipe (the ball a ladder step
   -- upgrades), sorted so the case draws them in a stable order.
@@ -3416,7 +3479,8 @@ return function(mod)
         -- BALL!" is 21 -- it soft-wrapped and scrolled on device.
         -- Splitting at the label keeps the longest craft line at
         -- 14 ("CATALYST BALL!") with room for a longer name later.
-        self.message = { "Made a", recipe.label .. "!" }
+        self.message = recipe.made or { "Made a", recipe.label .. "!" }
+        if recipe.cleanse then leanDarkSwap() end
       elseif reason == "pack full" then
         self.message = { "No room for it." }
       else
@@ -3587,7 +3651,7 @@ return function(mod)
           end
         end
         detail = {}
-        for line in (BALL_DESC[recipe.id] or ""):gmatch("[^\n]+") do
+        for line in (recipe.desc or BALL_DESC[recipe.id] or ""):gmatch("[^\n]+") do
           detail[#detail + 1] = line
         end
       elseif row.kind == "stow" then
@@ -3903,7 +3967,33 @@ return function(mod)
       kurtBag = nil
 
       if not p.completed then return end
-      if mod.save:get("caseGiven") then return end
+      if mod.save:get("caseGiven") then
+        -- 0.9.8: KURT TEACHES THE CLEANSE
+        -- (2026-11-30).  Once only: after
+        -- he has taught it, the BALL CASE row does the trade.  Only in a
+        -- conversation AFTER the case handover, so his two codas never
+        -- share pendingCoda.  Gen 2 scripts have no yes/no, so carrying
+        -- a DARK BALL to him is the ask.
+        local save = mod.game and mod.game.save
+        local unlocks = save and save.recipeUnlocks
+        if GEN2 and save and not (type(unlocks) == "table" and unlocks[CLEANSE_KEY]) then
+          local where = cleanseOneDarkBall(save)
+          if where then
+            pendingCoda = function()
+              local rows = {
+                { "text", "Hm? That ball...\nIt's a DARK BALL." },
+                { "text", "Its shell steals\na POKeMON's heart." },
+                { "text", "I'll clean it out.\nWatch closely." },
+                { "text", "It's an ULTRA BALL\nnow. Take it." },
+                { "text", "Now you can do it\nwith your CASE." },
+              }
+              if where == "pc" then rows[#rows + 1] = { "text", Overflow.LINE } end
+              mod.world:queueScript(rows)
+            end
+          end
+        end
+        return
+      end
 
       local game = mod.game
       local save = game and game.save

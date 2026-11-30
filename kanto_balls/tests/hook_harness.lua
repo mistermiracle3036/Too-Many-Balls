@@ -2509,6 +2509,153 @@ do
   end
 end
 
+------------------------------------------------------- DARK BALL CLEANSE
+-- 0.9.8 (2026-11-30): Kurt teaches the cleanse once
+-- (1 DARK -> 1 ULTRA), then a hidden BALL CASE row does it.  Leans: catch
+-- Self-interested 1 x first 3; swap Selfless 1, first swap only.
+-- SAVE TEST: the DARK BALL is never taken without the ULTRA being paid.
+do
+  local label = "dark cleanse"
+  local leans = {}
+  local api = {
+    leanSelfInterested = function(w, tag) leans[#leans + 1] = { "SI", w, tag } end,
+    leanSelfless = function(w, tag) leans[#leans + 1] = { "SL", w, tag } end,
+  }
+  local found = { trainer_journey = { exports = { trainer_journey = api } } }
+  local KURT = "63:6178"
+  local ok, err, rec = loadMod(2, { cheap_balls = false, canon_balls = true },
+    found, "crystal", "crystal")
+  check(ok, label .. " entry chunk -> " .. tostring(err))
+  if ok then
+    local items = rec.registries.items or {}
+    local game = fakeGame(KURT, "63:63bd")
+    rec.modGame = game
+    for id in pairs(items) do game.data.items[id] = { id = id, price = 1, name = items[id].name } end
+    game.data.items.ULTRA_BALL = game.data.items.ULTRA_BALL or { id = "ULTRA_BALL", name = "ULTRA BALL" }
+    for _, fn in ipairs(rec.events["game.ready"] or {}) do pcheck(label .. " ready", fn, { game = game }) end
+    local Game2Stub = rec.stubs["src.core.Game2"]
+    local calm = { world = { busy = function() return false end } }
+    local function talkKurt()
+      for _, fn in ipairs(rec.events["script.started"] or {}) do
+        pcheck(label .. " Kurt start", fn, { ctx = { scriptKey = KURT } })
+      end
+      for _, fn in ipairs(rec.events["script.ended"] or {}) do
+        pcheck(label .. " Kurt end", fn, { ctx = { scriptKey = KURT }, completed = true })
+      end
+      for i = #rec.queued, 1, -1 do rec.queued[i] = nil end
+      pcheck(label .. " coda drain", Game2Stub.update, calm, 0.016)
+    end
+    local inv = game.save.inventory
+    -- The rescue conversation hands over the case (and must NOT cleanse,
+    -- even with a DARK BALL in the bag).
+    inv.DARK_BALL = 2
+    for _, fn in ipairs(rec.events["script.started"] or {}) do
+      pcheck(label .. " Kurt start", fn, { ctx = { scriptKey = KURT } })
+    end
+    inv.LURE_BALL = 1
+    for _, fn in ipairs(rec.events["script.ended"] or {}) do
+      pcheck(label .. " Kurt end", fn, { ctx = { scriptKey = KURT }, completed = true })
+    end
+    pcheck(label .. " handover coda", Game2Stub.update, calm, 0.016)
+    check(inv.BALL_CASE == 1, label .. " no BALL CASE from the rescue talk")
+    check(inv.DARK_BALL == 2, label .. " the handover talk cleansed a DARK BALL")
+
+    local newFn = rec.registries.screens and rec.registries.screens.KbBallCase
+    newFn = newFn and (newFn.new or newFn)
+    local function cleanseRow(s)
+      for i, r in ipairs(s:rows()) do
+        if r.recipe and r.recipe.cleanse then return i, r end
+      end
+    end
+    if type(newFn) == "function" then
+      check(cleanseRow(newFn(game)) == nil, label .. " CLEANSE row shown before Kurt taught it")
+    end
+
+    -- Kurt teaches: one DARK in, one ULTRA out, the row unlocks, one lean.
+    local ultra0 = inv.ULTRA_BALL or 0
+    talkKurt()
+    check(inv.DARK_BALL == 1 and (inv.ULTRA_BALL or 0) == ultra0 + 1,
+      label .. " Kurt's cleanse did not trade 1 DARK for 1 ULTRA")
+    check(type(game.save.recipeUnlocks) == "table"
+        and game.save.recipeUnlocks["kanto_balls:cleanse"] == true,
+      label .. " Kurt did not teach the CLEANSE row")
+    local spoke = rec.queued[1]
+    check(spoke and #spoke == 5, label .. " Kurt's five teaching pages did not queue")
+    for _, row in ipairs(spoke or {}) do
+      local n = 0
+      for line in tostring(row[2]):gmatch("[^\n]+") do
+        n = n + 1
+        check(#line <= 18, label .. " Kurt line over 18: " .. line)
+      end
+      check(n <= 2, label .. " Kurt page over two lines")
+    end
+    check(#leans == 1 and leans[1][1] == "SL" and leans[1][2] == 1
+        and leans[1][3] == "kanto_balls:dark_ball:swap1",
+      label .. " first swap did not lean Selfless 1 (swap1)")
+
+    -- Taught already: Kurt does nothing more.
+    talkKurt()
+    check(inv.DARK_BALL == 1 and #rec.queued == 0, label .. " Kurt cleansed a second time")
+
+    -- The case row now does it; no second lean.
+    if type(newFn) == "function" then
+      local s = newFn(game)
+      local i, row = cleanseRow(s)
+      check(i ~= nil, label .. " CLEANSE row missing after Kurt taught it")
+      if row then
+        local ultra1 = inv.ULTRA_BALL or 0
+        s:make(row.recipe)
+        check((inv.DARK_BALL or 0) == 0 and inv.ULTRA_BALL == ultra1 + 1,
+          label .. " the case row did not trade 1 DARK for 1 ULTRA")
+        check(s.message and s.message[1] == "Made an" and s.message[2] == "ULTRA BALL!",
+          label .. " case row message wrong")
+        s:make(row.recipe)
+        check(inv.ULTRA_BALL == ultra1 + 1, label .. " the case row traded with no DARK BALL")
+        check(#leans == 1, label .. " a later swap leaned again")
+        -- SAVE TEST: a full ULTRA stack refuses, and the DARK BALL stays.
+        inv.DARK_BALL, inv.ULTRA_BALL = 1, 99
+        s:make(row.recipe)
+        check(inv.DARK_BALL == 1 and inv.ULTRA_BALL == 99,
+          label .. " a refused case trade took the DARK BALL")
+      end
+    end
+
+    -- Catch leans: the first three DARK BALL catches only.
+    for _ = 1, 4 do
+      for _, fn in ipairs(rec.events["pokemon.caught"] or {}) do
+        pcheck(label .. " caught", fn, { battle = {}, mon = { species = "RATTATA" }, ball = "DARK_BALL" })
+      end
+    end
+    local si = {}
+    for _, l in ipairs(leans) do if l[1] == "SI" then si[#si + 1] = l[3] end end
+    check(#si == 3 and si[1] == "kanto_balls:dark_ball:catch1"
+        and si[3] == "kanto_balls:dark_ball:catch3",
+      label .. " catch leans were not catch1..3 exactly (" .. #si .. ")")
+  end
+
+  -- SAVE TEST: Kurt's trade with nowhere to put the ULTRA keeps the DARK.
+  local ok2, err2, rec2 = loadMod(2, { cheap_balls = false, canon_balls = true,
+    vanilla_bag_limits = true }, found, "crystal", "crystal")
+  check(ok2, label .. " limits entry chunk -> " .. tostring(err2))
+  if ok2 then
+    local g = fakeGame(KURT, "63:63bd")
+    rec2.modGame = g
+    g.save.inventory.DARK_BALL, g.save.inventory.ULTRA_BALL = 1, 99
+    -- PACK full AND PC full: both stubs refuse.
+    local B = rec2.stubs["src.inventory.Bag"]
+    local IPM = rec2.stubs["src.ui.gen2.ItemPcMenu"]
+    local pc0, ipm0 = B.pcAdd, IPM.pcAdd
+    B.pcAdd = function() return false end
+    IPM.pcAdd = function() return false end
+    local where = rec2.exports._cleanseOneDarkBall(g.save)
+    B.pcAdd, IPM.pcAdd = pc0, ipm0
+    check(where == nil and g.save.inventory.DARK_BALL == 1 and g.save.inventory.ULTRA_BALL == 99,
+      label .. " a refused Kurt trade took the DARK BALL (where=" .. tostring(where) .. ")")
+    check(not (g.save.recipeUnlocks and g.save.recipeUnlocks["kanto_balls:cleanse"]),
+      label .. " a refused Kurt trade still taught the row")
+  end
+end
+
 --------------------------------------------------------------------- report
 
 print(("hook_harness: %d checks, %d failures"):format(checks, #failures))
