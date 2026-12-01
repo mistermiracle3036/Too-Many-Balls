@@ -78,7 +78,7 @@
 -- versioning with shop_events.)
 
 return function(mod)
-  local VERSION = "0.9.8"
+  local VERSION = "0.9.9"
   -- 0.9.1: 0.9.0 with two comments reworded for modkit's MK301 lint;
   -- 0.9.0 was pushed but never built.
   -- 0.9.0: ROUND 2, the first batch of the approved new balls
@@ -369,6 +369,18 @@ return function(mod)
   -- order decide which drain ran first.
   local pendingCoda = nil
   local pendingCrystal = {}
+  -- 0.9.9: both queues belong to the save they were made
+  -- in.  A soft reset keeps the same game object and CONTINUE adopts
+  -- another save (engine v0.4.8 Game2.lua:314-357), so a CRYSTAL BALL
+  -- catch from the discarded run opened KEEP / RELEASE in the continued
+  -- save.  Drop both whenever a save is loaded or a new one is made.
+  local function dropPending()
+    pendingCoda = nil
+    for i = #pendingCrystal, 1, -1 do pendingCrystal[i] = nil end
+  end
+  mod.events:on("save.loading", dropPending)
+  mod.events:on("save.created", dropPending)
+  mod.exports._pendingCrystalCount = function() return #pendingCrystal end  -- tests
 
   local OWNED = {}
   for _, id in ipairs(BALL_IDS) do OWNED[id] = true end
@@ -2866,6 +2878,14 @@ return function(mod)
       -- (MartMenu:offerToSell) both read `canToss`, so the only case could
       -- be tossed or sold.  Stamp the field the cart's attributes use.
       if caseDef then caseDef.canToss = false end
+      -- 0.9.9: no battle use.  With battleMenu unset the
+      -- battle PACK offered USE and handed the case to the battle screen,
+      -- which closed the PACK with Oak's "not the time".  ITEMMENU_NOUSE
+      -- is what PackMenu:submenuRows reads in battle (engine v0.4.8
+      -- PackMenu.lua:572): the case then shows QUIT only, like a key item
+      -- the cart cannot use in battle.  Pokemon Channel stamps its binder
+      -- the same way (nice_cards.lua:24).
+      if caseDef then caseDef.battleMenu = "ITEMMENU_NOUSE" end
 
       local marts = data.gen2Marts
       local lists = marts and (marts.lists or marts)

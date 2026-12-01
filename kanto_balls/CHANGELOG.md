@@ -10,7 +10,7 @@ zips on one release is what broke the in-launcher updater, because the
 engine caches release assets per REPO and could not tell them apart. Shop
 Events was folded in; there is one mod and one zip now.
 
-## 0.9.8
+## 0.9.9
 
 **Updating from 0.8.8?** Sixteen new balls on Gold, Silver and Crystal:
 DARK BALL (0.9.7, and its cleansing below), plus fifteen more:
@@ -23,6 +23,14 @@ released Crystal Ball catch gives back what it was holding, TAKE BACK returns
 every kind of ball that fits, free balls go to your PC when the ball pocket is
 full, Kurt hands over the case even with a full ball pocket, your item PC has
 no limit (0.9.6), and the fixes in 0.9.3 and 0.9.4.
+
+**New in 0.9.9:** two fixes.
+- In a battle, the BALL CASE in KEY ITEMS now offers only QUIT. Before, USE
+  closed the PACK and Oak said it wasn't the time.
+- Resetting the game right after a CRYSTAL BALL catch no longer brings up
+  that Pokemon's keep-or-release screen in the save you continue.
+
+## 0.9.8
 
 **New in 0.9.8:** a DARK BALL can be cleansed. Take one to KURT (after
 Slowpoke Well) and he turns it into an ULTRA BALL and shows you how; after

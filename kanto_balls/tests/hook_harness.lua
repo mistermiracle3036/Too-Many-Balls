@@ -2620,6 +2620,19 @@ do
       end
     end
 
+    -- 0.9.9: the case is NOUSE in battle.
+    check(game.data.items.BALL_CASE and game.data.items.BALL_CASE.battleMenu == "ITEMMENU_NOUSE",
+      label .. " BALL CASE is usable in battle (battleMenu not NOUSE)")
+    -- 0.9.9: a soft reset drops a pending CRYSTAL BALL review.
+    for _, fn in ipairs(rec.events["pokemon.caught"] or {}) do
+      pcheck(label .. " crystal caught", fn, { battle = {}, mon = { species = "RATTATA" },
+        species = "RATTATA", ball = "CRYSTAL_BALL", game = game })
+    end
+    check(rec.exports._pendingCrystalCount() == 1, label .. " CRYSTAL BALL catch was not queued")
+    for _, fn in ipairs(rec.events["save.loading"] or {}) do pcheck(label .. " save.loading", fn, { raw = {} }) end
+    check(rec.exports._pendingCrystalCount() == 0,
+      label .. " a CRYSTAL BALL review survived loading another save")
+
     -- Catch leans: the first three DARK BALL catches only.
     for _ = 1, 4 do
       for _, fn in ipairs(rec.events["pokemon.caught"] or {}) do
