@@ -178,8 +178,14 @@ local function engineStubs(generation, versionId, engineLine)
     },
     ["src.world.gen2.World"] = {
       useFieldItem = function() return nil end,
-      -- 0.9.7 DARK BALL: the scripted-wild flag wraps startScriptedBattle.
+      -- 0.9.10 DARK BALL: the engine's own encounter rolls are wrapped; a
+      -- test passes a function to run "inside" the roll (battle.started).
       startScriptedBattle = function(_, record, wild) return record, wild end,
+      tryWildEncounter = function(_, inside) if inside then inside() end return true end,
+      tryFishing = function(_, inside) if inside then inside() end return true end,
+      updateFishing = function(_, inside) if inside then inside() end end,
+      tryHeadbutt = function(_, inside) if inside then inside() end return "battle" end,
+      sweetScentEncounter = function(_, inside) if inside then inside() end return true end,
     },
     -- 0.9.5: lib/pc_nolimit.lua wraps the PC's own deposit.  The real one is
     -- tested against the engine in tests/pc_nolimit_engine_test.lua; this
@@ -2428,9 +2434,16 @@ do
       for _, fn in ipairs(rec.events[name] or {}) do pcheck(label .. " " .. name, fn, p) end
     end
 
-    -- The catch.
+    -- The catch.  0.9.10: an ordinary wild battle is one that starts
+    -- INSIDE an engine encounter roll (the wrapped World stub runs `inside`).
+    local W = rec.stubs["src.world.gen2.World"]
+    local function startIn(fnName, b, bt)
+      W[fnName]({}, function()
+        fire("battle.started", { battle = b, kind = "wild", battleType = bt })
+      end)
+    end
     local b1 = {}
-    fire("battle.started", { battle = b1, kind = "wild", battleType = 0 })
+    startIn("tryWildEncounter", b1, 0)
     local rat = { species = "RATTATA" }
     fire("pokemon.caught", { battle = b1, mon = rat, ball = "DARK_BALL" })
     check(#marked == 1 and marked[1].mon == rat
@@ -2445,25 +2458,43 @@ do
     check(#marked == 1, label .. " a snagGuarded Pokemon was marked")
     -- A forced battle type (FORCEITEM 10) is a story battle.
     local b2 = {}
-    fire("battle.started", { battle = b2, kind = "wild", battleType = 10 })
+    startIn("tryWildEncounter", b2, 10)
     fire("pokemon.caught", { battle = b2, mon = { species = "RATTATA" }, ball = "DARK_BALL" })
     check(#marked == 1, label .. " a FORCEITEM catch was marked")
-    -- A scripted wild battle (no trainer record) is a story battle; the
-    -- flag is spent by that one battle.
-    local W = rec.stubs["src.world.gen2.World"]
-    W.startScriptedBattle({}, nil, { species = 1 })
+    -- a battle a mod or script starts itself (Gloom
+    -- Patrol's PIKABLU via World:startBattle; a script's startbattle) is
+    -- a story battle -- it is not inside any engine encounter roll.
     local b3 = {}
     fire("battle.started", { battle = b3, kind = "wild", battleType = 0 })
     fire("pokemon.caught", { battle = b3, mon = { species = "RATTATA" }, ball = "DARK_BALL" })
-    check(#marked == 1, label .. " a scripted wild catch was marked")
+    check(#marked == 1, label .. " a mod-started wild catch was marked")
+    -- The roll's depth does not leak: after it returns, a mod battle is
+    -- story again; each engine roll is ordinary.
     local b4 = {}
-    fire("battle.started", { battle = b4, kind = "wild", battleType = 4 })
+    startIn("updateFishing", b4, 4)
     fire("pokemon.caught", { battle = b4, mon = { species = "RATTATA" }, ball = "DARK_BALL" })
-    check(#marked == 2, label .. " the scripted flag outlived its battle (fish catch not marked)")
+    check(#marked == 2, label .. " a fishing-bite catch was not marked")
+    for _, fnName in ipairs({ "tryHeadbutt", "sweetScentEncounter" }) do
+      local b = {}
+      startIn(fnName, b, fnName == "tryHeadbutt" and 8 or 0)
+      fire("pokemon.caught", { battle = b, mon = { species = "RATTATA" }, ball = "DARK_BALL" })
+    end
+    check(#marked == 4, label .. " Headbutt / Sweet Scent catches were not marked")
+    local b5 = {}
+    fire("battle.started", { battle = b5, kind = "wild", battleType = 0 })
+    fire("pokemon.caught", { battle = b5, mon = { species = "RATTATA" }, ball = "DARK_BALL" })
+    check(#marked == 4, label .. " the encounter depth leaked past its roll")
+    -- An error inside a roll still restores the depth.
+    check(not pcall(W.tryWildEncounter, {}, function() error("boom") end),
+      label .. " an erroring roll swallowed its error")
+    local b6 = {}
+    fire("battle.started", { battle = b6, kind = "wild", battleType = 0 })
+    fire("pokemon.caught", { battle = b6, mon = { species = "RATTATA" }, ball = "DARK_BALL" })
+    check(#marked == 4, label .. " an erroring roll left the depth raised")
     -- Shadow Pokemon absent: an ordinary catch, no error.
     found.shadow_pokemon = nil
     fire("pokemon.caught", { battle = b4, mon = { species = "RATTATA" }, ball = "DARK_BALL" })
-    check(#marked == 2, label .. " marked with Shadow Pokemon absent")
+    check(#marked == 4, label .. " marked with Shadow Pokemon absent")
     -- markShadow throwing must not escape.
     found.shadow_pokemon = { exports = { markShadow = function() error("boom") end } }
     fire("pokemon.caught", { battle = b4, mon = { species = "RATTATA" }, ball = "DARK_BALL" })

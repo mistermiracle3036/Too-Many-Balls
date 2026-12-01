@@ -78,7 +78,7 @@
 -- versioning with shop_events.)
 
 return function(mod)
-  local VERSION = "0.9.9"
+  local VERSION = "0.9.10"
   -- 0.9.1: 0.9.0 with two comments reworded for modkit's MK301 lint;
   -- 0.9.0 was pushed but never built.
   -- 0.9.0: ROUND 2, the first batch of the approved new balls
@@ -2329,20 +2329,46 @@ return function(mod)
       if where == "pc" then b:emit({ kind = "message", text = Overflow.LINE }) end
     end)
 
-    -- Scripted wild battles (Sudowoodo, Snorlax, the Lake of Rage
-    -- Gyarados...) come through World:startScriptedBattle with no trainer
-    -- record.  Flag the next battle.started; stash-originals wrap.
-    local scriptedNext = false
+    -- WHICH WILD BATTLES ARE ORDINARY -- an allow-list, 0.9.10.
+    --  0.9.7 flagged only World:startScriptedBattle, so a quest
+    -- that starts its own wild battle with World:startBattle (Gloom
+    -- Patrol's Telling Tales PIKABLU) counted as ordinary and turned
+    -- Shadow.  Now a wild battle is ordinary ONLY if it starts inside one
+    -- of the engine's own encounter rolls (engine v0.4.8 World.lua: grass
+    -- and water, fishing bite, Headbutt, Sweet Scent -- every startBattle
+    -- call in World.lua outside the contest, the tutorial, the Battle
+    -- Tower and the script VM).  Anything a script or another mod starts
+    -- is a story battle, with no field for that mod to remember to set.
+    -- Battle.new emits battle.started synchronously inside startBattle,
+    -- so the depth counter is live when the listener runs.
+    local PLAIN_ENCOUNTERS = { "tryWildEncounter", "tryFishing",
+      "updateFishing", "tryHeadbutt", "sweetScentEncounter" }
+    local plainDepth = 0
     local storyBattles = setmetatable({}, { __mode = "k" })
     local okW, World2 = pcall(require, "src.world.gen2.World")
     if okW and type(World2) == "table" then
-      World2._kbDarkOriginals = World2._kbDarkOriginals
-        or { startScriptedBattle = World2.startScriptedBattle }
-      local orig = World2._kbDarkOriginals.startScriptedBattle
-      if type(orig) == "function" then
-        World2.startScriptedBattle = function(self, record, wild, ...)
-          if record == nil and wild ~= nil then scriptedNext = true end
-          return orig(self, record, wild, ...)
+      World2._kbDarkOriginals = World2._kbDarkOriginals or {}
+      local stash = World2._kbDarkOriginals
+      -- 0.9.7-0.9.9 wrapped startScriptedBattle; give it back (PC reload).
+      if stash.startScriptedBattle then
+        World2.startScriptedBattle = stash.startScriptedBattle
+        stash.startScriptedBattle = nil
+      end
+      -- Leaves the depth right even if the encounter errors; passes every
+      -- return value through (no table.pack: LuaJIT 5.1).
+      local function leave(ok, ...)
+        plainDepth = plainDepth - 1
+        if not ok then error((...), 0) end
+        return ...
+      end
+      for _, name in ipairs(PLAIN_ENCOUNTERS) do
+        if stash[name] == nil then stash[name] = World2[name] end
+        local orig = stash[name]
+        if type(orig) == "function" then
+          World2[name] = function(...)
+            plainDepth = plainDepth + 1
+            return leave(pcall(orig, ...))
+          end
         end
       end
     end
@@ -2351,8 +2377,7 @@ return function(mod)
       local b = p and p.battle
       if type(b) ~= "table" or p.kind ~= "wild" then return end
       local bt = tonumber(p.battleType) or 0
-      if scriptedNext or not PLAIN_TYPES[bt] then storyBattles[b] = true end
-      scriptedNext = false
+      if plainDepth < 1 or not PLAIN_TYPES[bt] then storyBattles[b] = true end
     end)
 
     local function darkAllowed(p)
