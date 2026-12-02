@@ -4480,8 +4480,7 @@ return function(mod)
           { "text", "APRICORNS aren't\njust for my seven." },
           { "text", "Take this CASE and\nmix your own." },
         }
-        -- TODO/CONFIRM: Living with the Land lines, DRAFT, to be
-        -- approved before shipping.
+        -- Living with the Land lines, APPROVED 2026-12-02.
         if lwlCase then
           rows = {
             { "text", "So you've been\nmaking BALLS?" },
