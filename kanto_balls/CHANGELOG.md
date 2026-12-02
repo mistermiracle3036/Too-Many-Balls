@@ -26,17 +26,19 @@ no limit (0.9.6), and the fixes in 0.9.3 and 0.9.4. A Rocket now drops a
 DARK BALL only when there is room for it (0.9.15).
 
 **New in 0.9.16: Living with the Land.** When you turn on TMC Extras' Living
-with the Land mode, the BALL CASE is put in your PACK right away, with a short
-list of recipes, one APRICORN each:
-- **From the start:** POKe BALL (red).
-- **Early:** HEAL BALL (pink), NEST BALL (yellow), FRIEND BALL (green) and
-  DRIFT BALL. A POKE BALL SMITH can make FRIEND and DRIFT from the start.
-  <!-- TODO/CONFIRM: what opens these for everyone else. -->
-
-
-- **After you have made four different early Balls:** HEAVY BALL (black) and
-  LURE BALL (blue).
-- **When Kurt would hand you the case:** every other recipe opens, as usual.
+with the Land mode, the BALL CASE is put in your PACK right away, and Ball-making becomes a
+profession, BALLMAKER, that you can see in Trainer Journey. The first time you
+make each kind of Ball, you earn a point toward it; making the same Ball again
+earns nothing. As the profession ranks up, more recipes open:
+- **From the start (APPRENTICE):** POKe BALL (red), HEAL BALL (pink), NEST
+  BALL (yellow), PREMIER BALL (white) and NET BALL (blue and green).
+- **After 3 different kinds (JOURNEYMAN):** HEAVY BALL (black) and LURE BALL
+  (blue).
+- **After 5 different kinds (BALLWRIGHT):** FRIEND BALL (green) and DRIFT BALL.
+  If your background is POKE BALL SMITH, you can make these two from the start.
+- **When you meet Kurt:** he gives you the rest of his recipes, the orchard
+  behind his house (its plots can't be planted until then) and his CHERISH
+  BALL.
 
 With the mode off, nothing changes. Pair this with Apricorn Farm 0.4.4, which
 adds apricorn trees on Routes 29, 30 and 31.

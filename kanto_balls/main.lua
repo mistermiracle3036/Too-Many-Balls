@@ -2275,6 +2275,9 @@ return function(mod)
   -- counters here only stop us from minting new tags.  Ungated, pcall'd:
   -- without Trainer Journey nothing happens.
   local CLEANSE_KEY = "kanto_balls:cleanse"
+  -- 0.9.16: Kurt opens Apricorn Farm's plots in Living with the Land
+  -- (save.recipeUnlocks, CONTRACTS.md "kanto-balls-orchard-unlock").
+  local ORCHARD_KEY = "kanto_balls:orchard"
   local function journeyLean(fnName, tag)
     local h = type(mod.find) == "function" and mod.find("trainer_journey")
     local api = h and h.exports and h.exports.trainer_journey
@@ -3318,9 +3321,15 @@ return function(mod)
       { id = "POKE_BALL",   label = "POKe BALL",   inputs = { RED_APRICORN = 1 }, early = true },
       { id = "HEAL_BALL",   label = "HEAL BALL",   inputs = { PNK_APRICORN = 1 }, early = true },
       { id = "NEST_BALL",   label = "NEST BALL",   inputs = { YLW_APRICORN = 1 }, early = true },
-      { id = "FRIEND_BALL", label = "FRIEND BALL", inputs = { GRN_APRICORN = 1 }, early = true },
+      -- PREMIER plus one more:
+      -- NET BALL (2026-12-02).  NET exists only while CANON BALL SET owns it
+      -- (registerBall under CANON_BALLS), so the row needs the item.
+      { id = "PREMIER_BALL", label = "PREMIER BALL", inputs = { WHT_APRICORN = 1 }, early = true },
+      { id = "NET_BALL",    label = "NET BALL",    inputs = { BLU_APRICORN = 1, GRN_APRICORN = 1 },
+        early = true, needsItem = true },
       { id = "HEAVY_BALL",  label = "HEAVY BALL",  inputs = { BLK_APRICORN = 1 }, early = true },
       { id = "LURE_BALL",   label = "LURE BALL",   inputs = { BLU_APRICORN = 1 }, early = true },
+      { id = "FRIEND_BALL", label = "FRIEND BALL", inputs = { GRN_APRICORN = 1 }, early = true },
     }
     for i = #EARLY_ROWS, 1, -1 do table.insert(RECIPES, 1, EARLY_ROWS[i]) end
   end
@@ -3386,17 +3395,20 @@ return function(mod)
   -- today's case exactly: the early rows are hidden and every other row
   -- answers as before.
   --
-  -- With it ON and before Kurt's handover (caseGiven), the case shows a
-  -- short list (2026-12-02):
-  --   start    POKE BALL
-  --   early    HEAL, NEST, FRIEND, DRIFT -- a POKE BALL SMITH (Trainer
-  --            Journey career) has FRIEND and DRIFT from the start; what
-  --            opens the tier for everyone else is a GAP in the design, still open
-  --            (earlyOpen() below is the one place to change).
-  --   mastery  HEAVY, LURE -- after crafting 4 DIFFERENT early Balls (first
-  --            crafts only: lwlFirstCrafts, a set, never a count of repeats)
+  -- With it ON and before Kurt's handover (caseGiven), the case is a
+  -- BALLMAKER profession (design LIVING_WITH_THE_LAND_DESIGN.md section 4:
+  -- "first-craft XP per unique ball type", 2026-12-02):
+  --   start            POKE, HEAL, NEST, PREMIER, NET ("non smith player
+  --                    starts with ability to make poke ball heal ball nest
+  --                    ball" + "premier ball and add one more" -> "NET BALL")
+  --   3 kinds made     HEAVY, LURE   (rank JOURNEYMAN)
+  --   5 kinds made     FRIEND, DRIFT (rank BALLWRIGHT)
+  --   POKE BALL SMITH  FRIEND and DRIFT from the start (design 4B)
+  -- A kind counts once, on its FIRST craft (lwlFirstCrafts, a set); repeats
+  -- never count.  Trainer Journey shows the profession (registerProfession /
+  -- awardProfessionOnce, as Small Ball's SCOUT); the unlocks read our own
+  -- set, so they work with Journey off and Journey catches up when on.
   -- Everything else waits for Kurt, who opens the whole book as today.
-  -- Recipes (Desk Q2 "As listed (Recommended)"): one Apricorn each.
   ----------------------------------------------------------------------
   local function lwlOn()
     local ok, on = pcall(function()
@@ -3408,30 +3420,21 @@ return function(mod)
     end)
     return ok and on == true
   end
-  local EARLY_TIER = {
-    POKE_BALL = "start",
-    HEAL_BALL = "early", NEST_BALL = "early", FRIEND_BALL = "early", DRIFT_BALL = "early",
-    HEAVY_BALL = "mastery", LURE_BALL = "mastery",
+  -- The kinds needed for each rank, and what each rank opens.
+  local EARLY_NEED = {
+    POKE_BALL = 0, HEAL_BALL = 0, NEST_BALL = 0, PREMIER_BALL = 0, NET_BALL = 0,
+    HEAVY_BALL = 3, LURE_BALL = 3,
+    FRIEND_BALL = 5, DRIFT_BALL = 5,
   }
   local SMITH_HEAD_START = { FRIEND_BALL = true, DRIFT_BALL = true }
-  local FIRST_CRAFT_IDS = {
-    POKE_BALL = true, HEAL_BALL = true, NEST_BALL = true,
-    FRIEND_BALL = true, DRIFT_BALL = true,
-  }
-  local MASTERY_AFTER = 4
   local FIRST_CRAFTS_KEY = "lwlFirstCrafts"
-
-  -- What opens the early tier for a player who is NOT a POKE BALL SMITH.
-  -- The design (exchange/inbox/living-with-the-land-2026-12-02/
-  -- LIVING_WITH_THE_LAND_DESIGN.md section 4B) says only "other careers
-  -- unlock them through early Johto progression" and "Tier 1 -- Early Johto
-  -- (Violet / early rewards)".  A ZEPHYRBADGE gate was an
-  -- invented reading and was THROWN OUT 2026-12-02.
-  -- TODO/CONFIRM: the gap is open; nothing opens it until answered,
-  -- and this build is not published until then.
-  local function earlyOpen(save)
-    return false
-  end
+  -- BALLMAKER (ranks and summary as shown, 2026-12-02).
+  local PROFESSION = {
+    id = "ballmaker", name = "BALLMAKER", owner = "kanto_balls",
+    summary = "TURNS FRUIT INTO BALLS.",
+    thresholds = { 1, 3, 5 },
+    rankNames = { "APPRENTICE", "JOURNEYMAN", "BALLWRIGHT" },
+  }
   -- Trainer Journey's career, read ungated ( proposes
   -- getCareer(); until Journey ships it, nobody gets the head start).
   local function isBallSmith()
@@ -3449,15 +3452,53 @@ return function(mod)
   end
   local function distinctFirstCrafts()
     local n = 0
-    for id in pairs(firstCrafts()) do if FIRST_CRAFT_IDS[id] then n = n + 1 end end
+    for _, made in pairs(firstCrafts()) do if made == true then n = n + 1 end end
     return n
   end
+
+  -- Trainer Journey's profession API, read ungated (Trainer-Journey
+  -- main.lua registerProfession / awardProfessionOnce).  Absent or erroring
+  -- = nothing shown; the unlocks above never depend on it.
+  local function journeyApi()
+    local h = type(mod.find) == "function" and mod.find("trainer_journey")
+    local api = h and h.exports and h.exports.trainer_journey
+    return type(api) == "table" and api or nil
+  end
+  local professionRegistered = false
+  local function registerBallmaker()
+    if professionRegistered then return true end
+    local api = journeyApi()
+    if not (api and type(api.registerProfession) == "function") then return false end
+    local ok, res = pcall(api.registerProfession, PROFESSION)
+    professionRegistered = ok and res ~= nil
+    return professionRegistered
+  end
+  -- One point per kind, tagged per kind, so a repeat or a second call can
+  -- never count twice.  Called after a first craft and on game.ready, so a
+  -- save made while Journey was off catches up.  Only while the mode is on.
+  local function syncBallmaker()
+    if not lwlOn() or not registerBallmaker() then return end
+    local api = journeyApi()
+    if type(api.awardProfessionOnce) ~= "function" then return end
+    for id, made in pairs(firstCrafts()) do
+      if made == true then
+        pcall(api.awardProfessionOnce, PROFESSION.id, 1, "kanto_balls:ballmaker:" .. id)
+      end
+    end
+  end
   local function recordFirstCraft(id)
-    if not FIRST_CRAFT_IDS[id] then return end
+    if type(id) ~= "string" then return end
     local done = firstCrafts()
     if done[id] then return end
     done[id] = true
     mod.save:set(FIRST_CRAFTS_KEY, done)
+    syncBallmaker()
+  end
+  if GEN2 then
+    mod.events:on("game.ready", function()
+      local ok, err = pcall(syncBallmaker)
+      if not ok then Runtime.reportError("kanto_balls", "BALLMAKER " .. tostring(err)) end
+    end)
   end
 
   local function recipeUnlocked(save, recipe)
@@ -3465,16 +3506,17 @@ return function(mod)
     if not GEN2 then return learnedOk(save, recipe) end
     local on = lwlOn()
     if recipe.early and not on then return false end
+    if recipe.needsItem then
+      local items = mod.game and mod.game.data and mod.game.data.items
+      if not (items and items[recipe.id]) then return false end
+    end
     if not learnedOk(save, recipe) then return false end
     if not on or mod.save:get("caseGiven") then return true end
     if recipe.cleanse then return true end
-    local tier = EARLY_TIER[recipe.id]
-    if tier == "start" then return true end
-    if tier == "early" then
-      return earlyOpen(save) or (SMITH_HEAD_START[recipe.id] == true and isBallSmith())
-    end
-    if tier == "mastery" then return distinctFirstCrafts() >= MASTERY_AFTER end
-    return false
+    local need = EARLY_NEED[recipe.id]
+    if need == nil then return false end
+    if SMITH_HEAD_START[recipe.id] and isBallSmith() then return true end
+    return distinctFirstCrafts() >= need
   end
 
   local function canCraft(save, recipe)
@@ -4387,13 +4429,25 @@ return function(mod)
       -- gift; the bag diff stays as the fallback for a ROM whose script
       -- the flag walk could not read.
       if not (rescued or gained) then return end
+      -- 0.9.16 LIVING WITH THE LAND: the mode put the case in the PACK at
+      -- the start, so this visit is where Kurt opens the rest
+      -- (2026-12-02): more recipes, the apricorn farm, CHERISH.
+      -- caseGiven opens the whole book; ORCHARD_KEY unlocks Apricorn Farm's
+      -- plots (CONTRACTS.md "kanto-balls-orchard-unlock").  Keyed on the
+      -- mode's own gift, not on the mode being on now.
+      local lwlCase = mod.save:get("lwlCaseGiven") == true
       -- Already carrying one (the dev shelf, or a previous save): mark
       -- it done rather than handing over a second.
-      if (save.inventory and save.inventory[CASE_ID]) then
+      if (save.inventory and save.inventory[CASE_ID]) and not lwlCase then
         mod.save:set("caseGiven", true)
         return
       end
-      if not Bag.add(save, CASE_ID, 1, game.data) then return end
+      if lwlCase then
+        save.recipeUnlocks = type(save.recipeUnlocks) == "table" and save.recipeUnlocks or {}
+        save.recipeUnlocks[ORCHARD_KEY] = true
+      elseif not Bag.add(save, CASE_ID, 1, game.data) then
+        return
+      end
       mod.save:set("caseGiven", true)
 
       -- A commemorative extra, only after the CASE itself is safely in
@@ -4426,6 +4480,15 @@ return function(mod)
           { "text", "APRICORNS aren't\njust for my seven." },
           { "text", "Take this CASE and\nmix your own." },
         }
+        -- TODO/CONFIRM: Living with the Land lines, DRAFT, to be
+        -- approved before shipping.
+        if lwlCase then
+          rows = {
+            { "text", "So you've been\nmaking BALLS?" },
+            { "text", "Then take the rest\nof my recipes." },
+            { "text", "And the trees out\nback are yours." },
+          }
+        end
         if cherishWhere == "pc" then rows[#rows + 1] = { "text", Overflow.LINE } end
         mod.world:queueScript(rows)
       end

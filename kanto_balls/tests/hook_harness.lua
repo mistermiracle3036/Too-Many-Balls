@@ -2891,6 +2891,7 @@ do
   local label = "lwl"
   local modeOn = false
   local career = nil
+  local profReg, profTags, profPoints = nil, {}, 0
   local found = {
     tmc_extras = { exports = { tmc_extras = {
       living_with_the_land_version = 1,
@@ -2898,6 +2899,14 @@ do
     } } },
     trainer_journey = { exports = { trainer_journey = {
       getCareer = function() return career end,
+      -- Shaped like Trainer-Journey main.lua registerProfession /
+      -- awardProfessionOnce (idempotent per sourceTag).
+      registerProfession = function(def) profReg = def; return def end,
+      awardProfessionOnce = function(id, pts, tag)
+        if profTags[tag] then return { ok = true, duplicate = true } end
+        profTags[tag] = id; profPoints = profPoints + pts
+        return { ok = true, awarded = pts }
+      end,
     } } },
   }
   local function boot(foundMods)
@@ -2946,6 +2955,7 @@ do
       check(#rec.queued == 0, label .. " mode OFF queued a line")
       check(type(newFn) == "function" and rowIds(newFn, game) == TODAY,
         label .. " mode OFF rows differ from today's: " .. (newFn and rowIds(newFn, game) or "?"))
+      check(profReg == nil and profPoints == 0, label .. " mode OFF touched the BALLMAKER profession")
     end
   end
 
@@ -2963,21 +2973,26 @@ do
     enterMap(rec, game, "NEW_BARK_TOWN")
     check(game.save.inventory.BALL_CASE == 1 and #rec.queued == 1, label .. " the case was given twice")
 
-    -- C. The short list: POKE only, no badge, not a smith.
-    check(rowIds(newFn, game) == "POKE_BALL", label .. " start list is not POKE BALL alone: " .. rowIds(newFn, game))
+    -- C. The start set (2026-12-02): POKE, HEAL, NEST,
+    -- PREMIER, NET; a POKE BALL SMITH also has FRIEND and DRIFT (design 4B).
+    local START = "POKE_BALL,HEAL_BALL,NEST_BALL,PREMIER_BALL,NET_BALL"
+    check(rowIds(newFn, game) == START, label .. " start set wrong: " .. rowIds(newFn, game))
     career = "POKE_BALL_SMITH"
-    check(rowIds(newFn, game) == "POKE_BALL,FRIEND_BALL,DRIFT_BALL",
+    check(rowIds(newFn, game) == START .. ",FRIEND_BALL,DRIFT_BALL",
       label .. " smith head start wrong: " .. rowIds(newFn, game))
-    -- The ZEPHYRBADGE gate was thrown out (2026-12-02): a badge
-    -- opens nothing.  What opens the tier for a non-smith is a Desk gap.
     career = nil
     game.save.player.badges.ZEPHYR = true
-    check(rowIds(newFn, game) == "POKE_BALL",
-      label .. " a badge opened early rows: " .. rowIds(newFn, game))
-    career = "POKE_BALL_SMITH"
+    check(rowIds(newFn, game) == START, label .. " a badge opened rows: " .. rowIds(newFn, game))
+    -- NET needs its item (CANON BALL SET off = no NET BALL): row hidden.
+    local net = game.data.items.NET_BALL
+    game.data.items.NET_BALL = nil
+    check(rowIds(newFn, game) == "POKE_BALL,HEAL_BALL,NEST_BALL,PREMIER_BALL",
+      label .. " NET row shown with no NET BALL item")
+    game.data.items.NET_BALL = net
 
-    -- D. Crafting: one Apricorn each, never lost on a full pocket; repeats
-    -- do not count toward HEAVY and LURE; four different ones do.
+    -- D. Crafting is the profession: each NEW kind = 1 point, repeats none.
+    -- 3 kinds open HEAVY + LURE, 5 open FRIEND + DRIFT.  Never lose an
+    -- Apricorn on a full pocket.
     local inv = game.save.inventory
     local s = newFn(game)
     local function make(id)
@@ -2986,37 +3001,67 @@ do
       end
       return false
     end
-    inv.RED_APRICORN, inv.PNK_APRICORN, inv.YLW_APRICORN, inv.GRN_APRICORN = 4, 1, 1, 1
-    inv.WHT_APRICORN = 1
+    inv.RED_APRICORN, inv.PNK_APRICORN, inv.YLW_APRICORN = 4, 1, 1
+    inv.GRN_APRICORN, inv.WHT_APRICORN, inv.BLK_APRICORN, inv.BLU_APRICORN = 2, 1, 1, 2
     local Bag_ = rec.stubs["src.inventory.Bag"]
     local realAdd = Bag_.add
     Bag_.add = function() return false end
     make("POKE_BALL")
     Bag_.add = realAdd
     check(inv.RED_APRICORN == 4 and inv.POKE_BALL == nil, label .. " a full pocket ate the RED APRICORN")
+    check(profPoints == 0, label .. " a refused craft earned profession XP")
     for _ = 1, 4 do make("POKE_BALL") end
     check(inv.POKE_BALL == 4 and inv.RED_APRICORN == nil, label .. " 4 RED did not make 4 POKE BALLS")
-    check(not rowIds(newFn, game):find("HEAVY_BALL"), label .. " repeats opened HEAVY")
+    check(profPoints == 1, label .. " repeats earned profession XP (" .. profPoints .. ")")
+    check(profReg and profReg.name == "BALLMAKER" and profReg.owner == "kanto_balls"
+        and profReg.thresholds[2] == 3 and profReg.thresholds[3] == 5
+        and profReg.rankNames[1] == "APPRENTICE" and profReg.rankNames[2] == "JOURNEYMAN"
+        and profReg.rankNames[3] == "BALLWRIGHT",
+      label .. " BALLMAKER not registered as approved")
+    make("HEAL_BALL")
+    check(not rowIds(newFn, game):find("HEAVY_BALL"), label .. " 2 kinds opened HEAVY")
+    make("NET_BALL")
+    check(inv.NET_BALL == 1 and inv.BLU_APRICORN == 1 and inv.GRN_APRICORN == 1,
+      label .. " NET BALL recipe wrong")
+    check(rowIds(newFn, game) == START .. ",HEAVY_BALL,LURE_BALL",
+      label .. " 3 kinds did not open HEAVY and LURE: " .. rowIds(newFn, game))
+    make("HEAVY_BALL")
+    check(not rowIds(newFn, game):find("FRIEND_BALL"), label .. " 4 kinds opened FRIEND")
+    make("LURE_BALL")
+    check(rowIds(newFn, game) == START .. ",HEAVY_BALL,LURE_BALL,FRIEND_BALL,DRIFT_BALL",
+      label .. " 5 kinds did not open FRIEND and DRIFT: " .. rowIds(newFn, game))
+    check(profPoints == 5, label .. " 5 kinds did not make 5 profession points (" .. profPoints .. ")")
     make("FRIEND_BALL")
-    check(inv.FRIEND_BALL == 1 and inv.GRN_APRICORN == nil, label .. " FRIEND BALL recipe wrong")
-    check(s.message and s.message[2] == "FRIEND BALL!", label .. " craft line wrong")
-    make("DRIFT_BALL")
-    check(not rowIds(newFn, game):find("HEAVY_BALL"), label .. " 3 kinds opened HEAVY")
-    -- The fourth kind: HEAL BALL, recorded as a smith cannot reach it yet
-    -- (its tier waits on the design gap).  The gate reads the first-craft set.
-    local done = rec.saveStore.lwlFirstCrafts
-    check(done and done.POKE_BALL and done.FRIEND_BALL and done.DRIFT_BALL,
-      label .. " first crafts not recorded")
-    done.HEAL_BALL = true
-    check(rowIds(newFn, game) == "POKE_BALL,FRIEND_BALL,HEAVY_BALL,LURE_BALL,DRIFT_BALL",
-      label .. " 4 kinds did not open HEAVY and LURE: " .. rowIds(newFn, game))
-    career = nil
+    check(inv.FRIEND_BALL == 1 and s.message and s.message[2] == "FRIEND BALL!",
+      label .. " FRIEND BALL craft wrong")
+    -- A reload re-syncs without double counting (tags are per kind).
+    for _, fn in ipairs(rec.events["game.ready"] or {}) do pcheck(label .. " ready again", fn, { game = game }) end
+    check(profPoints == 6, label .. " a reload changed the profession points (" .. profPoints .. ")")
 
-    -- E. Kurt opens the whole book, early rows stay while the mode is on.
-    rec.saveStore.caseGiven = true
+    -- E. Kurt (more recipes and the apricorn farm;
+    -- CHERISH kept): no second case, the whole
+    -- book, the orchard key, the CHERISH BALL, three lines.
+    local KURT = "63:6178"
+    for i = #rec.queued, 1, -1 do rec.queued[i] = nil end
+    for _, fn in ipairs(rec.events["script.started"] or {}) do
+      pcheck(label .. " Kurt start", fn, { ctx = { scriptKey = KURT } })
+    end
+    inv.LURE_BALL = (inv.LURE_BALL or 0) + 1   -- his own gift in the talk
+    for _, fn in ipairs(rec.events["script.ended"] or {}) do
+      pcheck(label .. " Kurt end", fn, { ctx = { scriptKey = KURT }, completed = true })
+    end
+    enterMap(rec, game, "KURTS_HOUSE")
+    check(inv.BALL_CASE == 1, label .. " Kurt handed over a second case")
+    check(rec.saveStore.caseGiven == true, label .. " Kurt did not open the whole book")
+    check(game.save.recipeUnlocks and game.save.recipeUnlocks["kanto_balls:orchard"] == true,
+      label .. " Kurt did not open the orchard")
+    check((inv.CHERISH_BALL or 0) == 1, label .. " no CHERISH BALL from Kurt")
+    local spoke = rec.queued[1]
+    check(spoke and #spoke == 3 and spoke[1][2] == "So you've been\nmaking BALLS?",
+      label .. " Kurt's Living with the Land lines did not queue")
     local full = rowIds(newFn, game)
-    check(full == "POKE_BALL,HEAL_BALL,NEST_BALL,FRIEND_BALL,HEAVY_BALL,LURE_BALL," .. TODAY,
-      label .. " after Kurt the book is not whole: " .. full)
+    check(full == "POKE_BALL,HEAL_BALL,NEST_BALL,PREMIER_BALL,NET_BALL,HEAVY_BALL,LURE_BALL,FRIEND_BALL,"
+        .. TODAY, label .. " after Kurt the book is not whole: " .. full)
 
     -- F. Mode switched off later: today's rows exactly.
     modeOn = false
