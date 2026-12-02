@@ -10,7 +10,7 @@ zips on one release is what broke the in-launcher updater, because the
 engine caches release assets per REPO and could not tell them apart. Shop
 Events was folded in; there is one mod and one zip now.
 
-## 0.9.11
+## 0.9.12
 
 **Updating from 0.8.8?** Sixteen new balls on Gold, Silver and Crystal:
 DARK BALL (0.9.7, and its cleansing below), plus fifteen more:
@@ -23,6 +23,12 @@ released Crystal Ball catch gives back what it was holding, TAKE BACK returns
 every kind of ball that fits, free balls go to your PC when the ball pocket is
 full, Kurt hands over the case even with a full ball pocket, your item PC has
 no limit (0.9.6), and the fixes in 0.9.3 and 0.9.4.
+
+**New in 0.9.12:** a Pokemon you hook with a fishing rod, or find under a
+Rock Smash rock, now comes out a Shadow Pokemon when caught in a DARK BALL,
+like any other wild Pokemon. Before, those two never turned.
+
+## 0.9.11
 
 **New in 0.9.11:** with Shadow Pokemon installed, the ILEX FOREST shrine
 cleanses a DARK BALL too. Use the shrine while carrying one and it becomes an

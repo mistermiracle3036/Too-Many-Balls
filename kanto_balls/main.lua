@@ -78,7 +78,7 @@
 -- versioning with shop_events.)
 
 return function(mod)
-  local VERSION = "0.9.11"
+  local VERSION = "0.9.12"
   -- 0.9.1: 0.9.0 with two comments reworded for modkit's MK301 lint;
   -- 0.9.0 was pushed but never built.
   -- 0.9.0: ROUND 2, the first batch of the approved new balls
@@ -2378,6 +2378,14 @@ return function(mod)
     local PLAIN_ENCOUNTERS = { "tryWildEncounter", "tryFishing",
       "updateFishing", "tryHeadbutt", "sweetScentEncounter" }
     local plainDepth = 0
+    -- 0.9.12 (review): two engine encounters start their
+    -- battle LATER, outside the call.  A fishing bite starts it from the
+    -- "Oh! A bite!" text box's callback (engine v0.4.8 World.lua:5494-5503),
+    -- and Rock Smash's RockMonEncounter only rolls the mon; the script's
+    -- startbattle a few rows on starts it (CallAsm.lua:577-580).  Both set
+    -- plainNext, which the very next wild battle.started takes (and clears).
+    local plainNext = false
+    mod.events:on("save.loading", function() plainNext = false end)
     local storyBattles = setmetatable({}, { __mode = "k" })
     local okW, World2 = pcall(require, "src.world.gen2.World")
     if okW and type(World2) == "table" then
@@ -2405,13 +2413,40 @@ return function(mod)
           end
         end
       end
+      -- Fishing: after the call, a bite that will start a battle is
+      -- st.phase == "done" with st.wild still on the live fishing state.
+      local fishing = World2.updateFishing
+      if type(fishing) == "function" then
+        World2.updateFishing = function(self, ...)
+          local st = type(self) == "table" and self.fishing or nil
+          local function after(...)
+            if type(st) == "table" and st.phase == "done" and st.wild ~= nil then
+              plainNext = true
+            end
+            return ...
+          end
+          return after(fishing(self, ...))
+        end
+      end
+      -- Rock Smash: a mon was rolled when the answer is a species index > 0.
+      if stash.rockMonEncounter == nil then stash.rockMonEncounter = World2.rockMonEncounter end
+      local rock = stash.rockMonEncounter
+      if type(rock) == "function" then
+        World2.rockMonEncounter = function(...)
+          local index = rock(...)
+          if (tonumber(index) or 0) > 0 then plainNext = true end
+          return index
+        end
+      end
     end
 
     mod.events:on("battle.started", function(p)
       local b = p and p.battle
       if type(b) ~= "table" or p.kind ~= "wild" then return end
       local bt = tonumber(p.battleType) or 0
-      if plainDepth < 1 or not PLAIN_TYPES[bt] then storyBattles[b] = true end
+      local plain = plainDepth >= 1 or plainNext
+      plainNext = false
+      if not plain or not PLAIN_TYPES[bt] then storyBattles[b] = true end
     end)
 
     local function darkAllowed(p)

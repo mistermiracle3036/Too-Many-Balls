@@ -183,7 +183,15 @@ local function engineStubs(generation, versionId, engineLine)
       startScriptedBattle = function(_, record, wild) return record, wild end,
       tryWildEncounter = function(_, inside) if inside then inside() end return true end,
       tryFishing = function(_, inside) if inside then inside() end return true end,
-      updateFishing = function(_, inside) if inside then inside() end end,
+      -- 0.9.12: like the engine (World.lua:5494-5503), a bite only marks the
+      -- fishing state done; the battle starts LATER, from the text box.
+      updateFishing = function(self, inside)
+        if inside then inside() end
+        if type(self) == "table" and self.fishing and self.fishing.phase == "bite" then
+          self.fishing.phase = "done"
+        end
+      end,
+      rockMonEncounter = function(_, index) return index or 0 end,
       tryHeadbutt = function(_, inside) if inside then inside() end return "battle" end,
       sweetScentEncounter = function(_, inside) if inside then inside() end return true end,
     },
@@ -2470,10 +2478,31 @@ do
     check(#marked == 1, label .. " a mod-started wild catch was marked")
     -- The roll's depth does not leak: after it returns, a mod battle is
     -- story again; each engine roll is ordinary.
+    -- the bite's battle starts AFTER updateFishing returns.
     local b4 = {}
-    startIn("updateFishing", b4, 4)
+    W.updateFishing({ fishing = { phase = "bite", wild = { species = "MAGIKARP" } } })
+    fire("battle.started", { battle = b4, kind = "wild", battleType = 4 })
     fire("pokemon.caught", { battle = b4, mon = { species = "RATTATA" }, ball = "DARK_BALL" })
     check(#marked == 2, label .. " a fishing-bite catch was not marked")
+    -- A frame of fishing with no bite leaves nothing pending.
+    W.updateFishing({ fishing = { phase = "wait" } })
+    local bNo = {}
+    fire("battle.started", { battle = bNo, kind = "wild", battleType = 0 })
+    fire("pokemon.caught", { battle = bNo, mon = { species = "RATTATA" }, ball = "DARK_BALL" })
+    check(#marked == 2, label .. " a fishing frame with no bite made the next battle ordinary")
+    -- Rock Smash: a rolled mon (index > 0) makes the script's battle ordinary;
+    -- a roll of 0 does not.
+    W.rockMonEncounter({}, 0)
+    local bR0 = {}
+    fire("battle.started", { battle = bR0, kind = "wild", battleType = 0 })
+    fire("pokemon.caught", { battle = bR0, mon = { species = "RATTATA" }, ball = "DARK_BALL" })
+    check(#marked == 2, label .. " a Rock Smash miss made the next battle ordinary")
+    W.rockMonEncounter({}, 98)
+    local bR = {}
+    fire("battle.started", { battle = bR, kind = "wild", battleType = 0 })
+    fire("pokemon.caught", { battle = bR, mon = { species = "RATTATA" }, ball = "DARK_BALL" })
+    check(#marked == 3, label .. " a Rock Smash catch was not marked")
+    table.remove(marked)  -- keep the counts below as they were
     for _, fnName in ipairs({ "tryHeadbutt", "sweetScentEncounter" }) do
       local b = {}
       startIn(fnName, b, fnName == "tryHeadbutt" and 8 or 0)
