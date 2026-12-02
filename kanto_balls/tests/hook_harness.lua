@@ -2578,8 +2578,9 @@ do
   local label = "dark cleanse"
   local leans = {}
   local api = {
-    leanSelfInterested = function(w, tag) leans[#leans + 1] = { "SI", w, tag } end,
-    leanSelfless = function(w, tag) leans[#leans + 1] = { "SL", w, tag } end,
+    -- Shaped like Trainer-Journey's ethosApply return (main.lua:3692-3720).
+    leanSelfInterested = function(w, tag) leans[#leans + 1] = { "SI", w, tag }; return { ok = true, applied = true } end,
+    leanSelfless = function(w, tag) leans[#leans + 1] = { "SL", w, tag }; return { ok = true, applied = true } end,
   }
   local found = { trainer_journey = { exports = { trainer_journey = api } } }
   local KURT = "63:6178"
@@ -2753,7 +2754,16 @@ do
     check(rec.exports._pendingCrystalCount() == 0,
       label .. " a CRYSTAL BALL review survived loading another save")
 
-    -- Catch leans: the first three DARK BALL catches only.
+    -- 0.9.14: catches while Trainer Journey is OFF spend no tags.
+    local tj = found.trainer_journey
+    found.trainer_journey = nil
+    for _ = 1, 3 do
+      for _, fn in ipairs(rec.events["pokemon.caught"] or {}) do
+        pcheck(label .. " caught (no Journey)", fn, { battle = {}, mon = { species = "RATTATA" }, ball = "DARK_BALL" })
+      end
+    end
+    found.trainer_journey = tj
+    -- Catch leans: the first three DARK BALL catches only (with Journey on).
     for _ = 1, 4 do
       for _, fn in ipairs(rec.events["pokemon.caught"] or {}) do
         pcheck(label .. " caught", fn, { battle = {}, mon = { species = "RATTATA" }, ball = "DARK_BALL" })

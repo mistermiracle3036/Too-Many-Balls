@@ -78,7 +78,7 @@
 -- versioning with shop_events.)
 
 return function(mod)
-  local VERSION = "0.9.13"
+  local VERSION = "0.9.14"
   -- 0.9.1: 0.9.0 with two comments reworded for modkit's MK301 lint;
   -- 0.9.0 was pushed but never built.
   -- 0.9.0: ROUND 2, the first batch of the approved new balls
@@ -2275,12 +2275,18 @@ return function(mod)
     local h = type(mod.find) == "function" and mod.find("trainer_journey")
     local api = h and h.exports and h.exports.trainer_journey
     local fn = type(api) == "table" and api[fnName]
-    if type(fn) == "function" then pcall(fn, 1, tag) end
+    if type(fn) ~= "function" then return false end
+    -- 0.9.14: true only when Journey took the call --
+    -- applied, or a duplicate it already holds.  The counters below advance
+    -- only then, so actions taken while Journey is off spend no tags.
+    local ok, res = pcall(fn, 1, tag)
+    return ok and type(res) == "table" and res.ok == true
   end
   local function leanDarkSwap()
     if mod.save:get("darkSwapLeaned") then return end
-    mod.save:set("darkSwapLeaned", true)
-    journeyLean("leanSelfless", "kanto_balls:dark_ball:swap1")
+    if journeyLean("leanSelfless", "kanto_balls:dark_ball:swap1") then
+      mod.save:set("darkSwapLeaned", true)
+    end
   end
   -- The one DARK BALL -> ULTRA BALL trade outside the case (Kurt; later
   -- the shrine).  Pays FIRST, then takes the DARK BALL: a failed payout
@@ -2465,10 +2471,8 @@ return function(mod)
       -- Every DARK BALL catch leans, Shadow or not ;
       --  the first three only.
       local n = tonumber(mod.save:get("darkCatchLeans")) or 0
-      if n < 3 then
-        n = n + 1
-        mod.save:set("darkCatchLeans", n)
-        journeyLean("leanSelfInterested", "kanto_balls:dark_ball:catch" .. n)
+      if n < 3 and journeyLean("leanSelfInterested", "kanto_balls:dark_ball:catch" .. (n + 1)) then
+        mod.save:set("darkCatchLeans", n + 1)
       end
       if not darkAllowed(p) then return end
       local shadow = type(mod.find) == "function" and mod.find("shadow_pokemon")
