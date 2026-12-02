@@ -78,7 +78,7 @@
 -- versioning with shop_events.)
 
 return function(mod)
-  local VERSION = "0.9.15"
+  local VERSION = "0.9.16"
   -- 0.9.1: 0.9.0 with two comments reworded for modkit's MK301 lint;
   -- 0.9.0 was pushed but never built.
   -- 0.9.0: ROUND 2, the first batch of the approved new balls
@@ -369,6 +369,9 @@ return function(mod)
   -- order decide which drain ran first.
   local pendingCoda = nil
   local pendingCrystal = {}
+  -- 0.9.16: the early-case check's "last map" forgets on a load, so a
+  -- CONTINUE counts as entering the map again (set in the Gen 2 block).
+  local earlyCaseReset = function() end
   -- 0.9.9: both queues belong to the save they were made
   -- in.  A soft reset keeps the same game object and CONTINUE adopts
   -- another save (engine v0.4.8 Game2.lua:314-357), so a CRYSTAL BALL
@@ -377,6 +380,7 @@ return function(mod)
   local function dropPending()
     pendingCoda = nil
     for i = #pendingCrystal, 1, -1 do pendingCrystal[i] = nil end
+    earlyCaseReset()
   end
   mod.events:on("save.loading", dropPending)
   mod.events:on("save.created", dropPending)
@@ -3303,6 +3307,23 @@ return function(mod)
       inputs = { LEADEN_BALL = 1, BLK_APRICORN = 1, GRN_APRICORN = 1 },
     },
   }
+  -- 0.9.16 LIVING WITH THE LAND early rows (recipes approved
+  -- 2026-12-02).  `early` = shown
+  -- ONLY while the mode is on (recipeUnlocked), so with it off the list is
+  -- today's to the row.  First in the list, in the order the mode opens
+  -- them.  DRIFT keeps its existing row (WHT+YLW).  No ball id changes:
+  -- the outputs are the game's own balls and our HEAL/NEST.
+  if GEN2 then
+    local EARLY_ROWS = {
+      { id = "POKE_BALL",   label = "POKe BALL",   inputs = { RED_APRICORN = 1 }, early = true },
+      { id = "HEAL_BALL",   label = "HEAL BALL",   inputs = { PNK_APRICORN = 1 }, early = true },
+      { id = "NEST_BALL",   label = "NEST BALL",   inputs = { YLW_APRICORN = 1 }, early = true },
+      { id = "FRIEND_BALL", label = "FRIEND BALL", inputs = { GRN_APRICORN = 1 }, early = true },
+      { id = "HEAVY_BALL",  label = "HEAVY BALL",  inputs = { BLK_APRICORN = 1 }, early = true },
+      { id = "LURE_BALL",   label = "LURE BALL",   inputs = { BLU_APRICORN = 1 }, early = true },
+    }
+    for i = #EARLY_ROWS, 1, -1 do table.insert(RECIPES, 1, EARLY_ROWS[i]) end
+  end
   -- 0.9.8 CLEANSE: 1 DARK BALL -> 1 ULTRA BALL, hidden until Kurt (or,
   -- later, the ILEX shrine) teaches it -- recipeUnlocks[CLEANSE_KEY],
   -- the same gate ACE BALL uses.  craft() already pays first and only
@@ -3351,10 +3372,104 @@ return function(mod)
   -- SaveSerializer walks arbitrary keys recursively with no whitelist
   -- (src/core/SaveSerializer.lua:12-42), including keys containing `:`.
   ----------------------------------------------------------------------
-  local function recipeUnlocked(save, recipe)
+  local function learnedOk(save, recipe)
     if not (recipe and recipe.learned) then return true end
     local unlocks = save and save.recipeUnlocks
     return type(unlocks) == "table" and unlocks[recipe.learned] == true
+  end
+
+  ----------------------------------------------------------------------
+  -- 0.9.16 LIVING WITH THE LAND.  TMC Extras owns the
+  -- switch (CONTRACTS.md "Living with the Land flag"): read UNGATED and at
+  -- the moment we act, never cached -- the option flips on the OPTION screen
+  -- at any time.  Absent mod, missing function or an error = OFF, and OFF is
+  -- today's case exactly: the early rows are hidden and every other row
+  -- answers as before.
+  --
+  -- With it ON and before Kurt's handover (caseGiven), the case shows a
+  -- short list (2026-12-02):
+  --   start    POKE BALL
+  --   early    HEAL, NEST, FRIEND, DRIFT -- at the ZEPHYRBADGE; a POKE BALL
+  --            SMITH (Trainer Journey career) has FRIEND and DRIFT from the
+  --            start.  TODO/CONFIRM: "when early opens" is open
+  --            (2026-12-02); earlyOpen() is the one place to change.
+  --   mastery  HEAVY, LURE -- after crafting 4 DIFFERENT early Balls (first
+  --            crafts only: lwlFirstCrafts, a set, never a count of repeats)
+  -- Everything else waits for Kurt, who opens the whole book as today.
+  -- Recipes (Desk Q2 "As listed (Recommended)"): one Apricorn each.
+  ----------------------------------------------------------------------
+  local function lwlOn()
+    local ok, on = pcall(function()
+      local h = type(mod.find) == "function" and mod.find("tmc_extras")
+      local api = h and h.exports and h.exports.tmc_extras
+      local fn = type(api) == "table" and api.livingWithTheLand
+      if type(fn) ~= "function" then return false end
+      return fn(mod.game)
+    end)
+    return ok and on == true
+  end
+  local EARLY_TIER = {
+    POKE_BALL = "start",
+    HEAL_BALL = "early", NEST_BALL = "early", FRIEND_BALL = "early", DRIFT_BALL = "early",
+    HEAVY_BALL = "mastery", LURE_BALL = "mastery",
+  }
+  local SMITH_HEAD_START = { FRIEND_BALL = true, DRIFT_BALL = true }
+  local FIRST_CRAFT_IDS = {
+    POKE_BALL = true, HEAL_BALL = true, NEST_BALL = true,
+    FRIEND_BALL = true, DRIFT_BALL = true,
+  }
+  local MASTERY_AFTER = 4
+  local FIRST_CRAFTS_KEY = "lwlFirstCrafts"
+  local okFM, FieldMovesLwl = false, nil
+  if GEN2 then okFM, FieldMovesLwl = pcall(require, "src.world.gen2.FieldMoves") end
+
+  local function earlyOpen(save)
+    return okFM and type(FieldMovesLwl) == "table"
+      and FieldMovesLwl.hasBadge(save, "ZEPHYR") == true
+  end
+  -- Trainer Journey's career, read ungated ( proposes
+  -- getCareer(); until Journey ships it, nobody gets the head start).
+  local function isBallSmith()
+    local ok, career = pcall(function()
+      local h = type(mod.find) == "function" and mod.find("trainer_journey")
+      local api = h and h.exports and h.exports.trainer_journey
+      local fn = type(api) == "table" and api.getCareer
+      return type(fn) == "function" and fn() or nil
+    end)
+    return ok and career == "POKE_BALL_SMITH"
+  end
+  local function firstCrafts()
+    local v = mod.save:get(FIRST_CRAFTS_KEY)
+    return type(v) == "table" and v or {}
+  end
+  local function distinctFirstCrafts()
+    local n = 0
+    for id in pairs(firstCrafts()) do if FIRST_CRAFT_IDS[id] then n = n + 1 end end
+    return n
+  end
+  local function recordFirstCraft(id)
+    if not FIRST_CRAFT_IDS[id] then return end
+    local done = firstCrafts()
+    if done[id] then return end
+    done[id] = true
+    mod.save:set(FIRST_CRAFTS_KEY, done)
+  end
+
+  local function recipeUnlocked(save, recipe)
+    if not recipe then return false end
+    if not GEN2 then return learnedOk(save, recipe) end
+    local on = lwlOn()
+    if recipe.early and not on then return false end
+    if not learnedOk(save, recipe) then return false end
+    if not on or mod.save:get("caseGiven") then return true end
+    if recipe.cleanse then return true end
+    local tier = EARLY_TIER[recipe.id]
+    if tier == "start" then return true end
+    if tier == "early" then
+      return earlyOpen(save) or (SMITH_HEAD_START[recipe.id] == true and isBallSmith())
+    end
+    if tier == "mastery" then return distinctFirstCrafts() >= MASTERY_AFTER end
+    return false
   end
 
   local function canCraft(save, recipe)
@@ -3677,6 +3792,9 @@ return function(mod)
         -- 14 ("CATALYST BALL!") with room for a longer name later.
         self.message = recipe.made or { "Made a", recipe.label .. "!" }
         if recipe.cleanse then leanDarkSwap() end
+        -- 0.9.16: first crafts open HEAVY and LURE in Living with the Land.
+        -- Recorded whatever the mode, so turning it on later counts them.
+        recordFirstCraft(recipe.id)
       elseif reason == "pack full" then
         self.message = { "No room for it." }
       else
@@ -3847,7 +3965,18 @@ return function(mod)
           end
         end
         detail = {}
-        for line in (recipe.desc or BALL_DESC[recipe.id] or ""):gmatch("[^\n]+") do
+        -- 0.9.16: the early rows that make the game's own balls show the
+        -- game's own item text (POKe, FRIEND, HEAVY, LURE BALL), "<NEXT>" being
+        -- its line break; é written as e, this mod's spelling (POKeMON).
+        local text = recipe.desc or BALL_DESC[recipe.id]
+        if not text and recipe.early then
+          local def = self.data and self.data.items and self.data.items[recipe.id]
+          local d = def and def.description
+          if type(d) == "string" then
+            text = d:gsub("<NEXT>", "\n"):gsub("\195\169", "e")
+          end
+        end
+        for line in (text or ""):gmatch("[^\n]+") do
           detail[#detail + 1] = line
         end
       elseif row.kind == "stow" then
@@ -3917,6 +4046,43 @@ return function(mod)
       return "kb_ball_case"
     end
 
+    -- 0.9.16 LIVING WITH THE LAND
+    -- (2026-12-02): with the
+    -- mode on, the BALL CASE is in the PACK on the first map the player is
+    -- on, with one narrated line; switched on mid-save, on the next map.
+    -- No vanilla NPC is taken over.  Checked once per MAP (a new map id, or
+    -- the first quiet frame after a load), at a quiet world like the codas.
+    -- Kurt's own handover still marks caseGiven when he gets there (he sees
+    -- the case already carried, as with the dev shelf) and opens the book.
+    local EARLY_CASE_LINE = "A BALL CASE was\nput in your PACK."
+    local lwlLastMap = nil
+    local reportedEarlyCase = false
+    local function giveEarlyCase(game)
+      local map = game.world and game.world.map
+      local id = map and map.id
+      if id == nil or id == lwlLastMap then return false end
+      lwlLastMap = id
+      if mod.save:get("caseGiven") or mod.save:get("lwlCaseGiven") then return false end
+      if not lwlOn() then return false end
+      local save = game.save
+      if not (save and save.inventory) then return false end
+      if (save.inventory[CASE_ID] or 0) > 0 then
+        mod.save:set("lwlCaseGiven", true)
+        return false
+      end
+      if not Bag.add(save, CASE_ID, 1, game.data) then
+        if not reportedEarlyCase then
+          reportedEarlyCase = true
+          Runtime.reportError("kanto_balls", "EARLY CASE: no room")
+        end
+        return false
+      end
+      mod.save:set("lwlCaseGiven", true)
+      mod.world:queueScript({ { "text", EARLY_CASE_LINE } })
+      return true
+    end
+    earlyCaseReset = function() lwlLastMap = nil end
+
     local Game2 = require("src.core.Game2")
     Game2._kbOriginals = Game2._kbOriginals or { update = Game2.update }
     local vanillaGameUpdate = Game2._kbOriginals.update
@@ -3955,6 +4121,7 @@ return function(mod)
         and crystalWorld.busy and not crystalWorld:busy()
         and crystalStack and crystalStack.top and crystalStack:top() == nil
       if crystalQuiet and pushPendingCrystal(self) then return end
+      if crystalQuiet and giveEarlyCase(self) then return end
 
       if not pendingCase then return end
       pendingCase = false

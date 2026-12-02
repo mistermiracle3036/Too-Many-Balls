@@ -10,7 +10,7 @@ zips on one release is what broke the in-launcher updater, because the
 engine caches release assets per REPO and could not tell them apart. Shop
 Events was folded in; there is one mod and one zip now.
 
-## 0.9.15
+## 0.9.16
 
 **Updating from 0.8.8?** Sixteen new balls on Gold, Silver and Crystal:
 DARK BALL (0.9.7, and its cleansing below), plus fifteen more:
@@ -22,7 +22,24 @@ Crystal Ball's keep-or-release screen look like the game's own menus, a
 released Crystal Ball catch gives back what it was holding, TAKE BACK returns
 every kind of ball that fits, free balls go to your PC when the ball pocket is
 full, Kurt hands over the case even with a full ball pocket, your item PC has
-no limit (0.9.6), and the fixes in 0.9.3 and 0.9.4.
+no limit (0.9.6), and the fixes in 0.9.3 and 0.9.4. A Rocket now drops a
+DARK BALL only when there is room for it (0.9.15).
+
+**New in 0.9.16: Living with the Land.** When you turn on TMC Extras' Living
+with the Land mode, the BALL CASE is put in your PACK right away, with a short
+list of recipes, one APRICORN each:
+- **From the start:** POKe BALL (red).
+- **From the ZEPHYRBADGE:** HEAL BALL (pink), NEST BALL (yellow), FRIEND BALL
+  (green) and DRIFT BALL. A POKE BALL SMITH can make FRIEND and DRIFT from the
+  start.
+- **After you have made four different early Balls:** HEAVY BALL (black) and
+  LURE BALL (blue).
+- **When Kurt would hand you the case:** every other recipe opens, as usual.
+
+With the mode off, nothing changes. Pair this with Apricorn Farm 0.4.4, which
+adds apricorn trees on Routes 29, 30 and 31.
+
+## 0.9.15
 
 **New in 0.9.15:** with VANILLA BAG LIMITS on, a Rocket only has a chance to
 drop a DARK BALL when there's room for it in your PACK or PC, so a drop can

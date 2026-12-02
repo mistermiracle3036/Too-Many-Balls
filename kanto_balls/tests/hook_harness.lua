@@ -2882,6 +2882,172 @@ do
   end
 end
 
+------------------------------------------- LIVING WITH THE LAND (0.9.16)
+-- with TMC Extras' livingWithTheLand(game) true, the BALL CASE
+-- is put in the PACK on the first map, and the case shows the short early
+-- list.  Mode off must be today's case to the row.  SAVE TEST: the gift and
+-- the crafts never lose or double an item.
+do
+  local label = "lwl"
+  local modeOn = false
+  local career = nil
+  local found = {
+    tmc_extras = { exports = { tmc_extras = {
+      living_with_the_land_version = 1,
+      livingWithTheLand = function(game) return modeOn end,
+    } } },
+    trainer_journey = { exports = { trainer_journey = {
+      getCareer = function() return career end,
+    } } },
+  }
+  local function boot(foundMods)
+    local ok, err, rec = loadMod(2, { cheap_balls = false, canon_balls = true },
+      foundMods, "crystal", "crystal")
+    check(ok, label .. " entry chunk -> " .. tostring(err))
+    if not ok then return nil end
+    local items = rec.registries.items or {}
+    local game = fakeGame("63:6178", "63:63bd")
+    rec.modGame = game
+    for id in pairs(items) do game.data.items[id] = { id = id, price = 1, name = items[id].name } end
+    game.data.items.POKE_BALL = { id = "POKE_BALL", name = "POKe BALL",
+      description = "An item for catch-<NEXT>ing POK\195\169MON." }
+    for _, id in ipairs({ "FRIEND_BALL", "HEAVY_BALL", "LURE_BALL" }) do
+      game.data.items[id] = game.data.items[id] or { id = id, name = id:gsub("_", " ") }
+    end
+    game.save.player = { badges = {} }
+    for _, fn in ipairs(rec.events["game.ready"] or {}) do pcheck(label .. " ready", fn, { game = game }) end
+    local f = rec.registries.screens and rec.registries.screens.KbBallCase
+    f = f and (f.new or f)
+    return rec, game, f
+  end
+  local function rowIds(newFn, game)
+    local out = {}
+    for _, r in ipairs(newFn(game):rows()) do
+      if r.recipe then out[#out + 1] = r.recipe.id .. (r.recipe.cleanse and "*" or "") end
+    end
+    return table.concat(out, ",")
+  end
+  local function enterMap(rec, game, id)
+    game.world.map = { id = id }
+    pcheck(label .. " update " .. id, rec.stubs["src.core.Game2"].update, game, 0.016)
+  end
+  local TODAY = "CATALYST_BALL,DRIFT_BALL,SNARE_BALL,KECLEON_BALL,CRADLE_BALL,"
+    .. "FEATHER_BALL,WING_BALL,JET_BALL,LEADEN_BALL,GIGATON_BALL"
+
+  -- A. Mode off (TMC Extras absent, then present and OFF): no gift, and the
+  -- case lists exactly today's rows.
+  for _, mods in ipairs({ {}, found }) do
+    modeOn = false
+    local rec, game, newFn = boot(mods)
+    if rec then
+      enterMap(rec, game, "PLAYERS_HOUSE_2F")
+      enterMap(rec, game, "NEW_BARK_TOWN")
+      check(game.save.inventory.BALL_CASE == nil, label .. " mode OFF put a BALL CASE in the PACK")
+      check(#rec.queued == 0, label .. " mode OFF queued a line")
+      check(type(newFn) == "function" and rowIds(newFn, game) == TODAY,
+        label .. " mode OFF rows differ from today's: " .. (newFn and rowIds(newFn, game) or "?"))
+    end
+  end
+
+  -- B. Mode on: the case on the first map, one line, once.
+  modeOn, career = true, nil
+  local rec, game, newFn = boot(found)
+  if rec then
+    enterMap(rec, game, "PLAYERS_HOUSE_2F")
+    check(game.save.inventory.BALL_CASE == 1, label .. " no BALL CASE on the first map")
+    check(#rec.queued == 1 and rec.queued[1][1][2] == "A BALL CASE was\nput in your PACK.",
+      label .. " the case line did not queue as approved")
+    check(rec.saveStore.lwlCaseGiven == true and rec.saveStore.caseGiven == nil,
+      label .. " the early case set the wrong flags")
+    enterMap(rec, game, "PLAYERS_HOUSE_2F")
+    enterMap(rec, game, "NEW_BARK_TOWN")
+    check(game.save.inventory.BALL_CASE == 1 and #rec.queued == 1, label .. " the case was given twice")
+
+    -- C. The short list: POKE only, no badge, not a smith.
+    check(rowIds(newFn, game) == "POKE_BALL", label .. " start list is not POKE BALL alone: " .. rowIds(newFn, game))
+    career = "POKE_BALL_SMITH"
+    check(rowIds(newFn, game) == "POKE_BALL,FRIEND_BALL,DRIFT_BALL",
+      label .. " smith head start wrong: " .. rowIds(newFn, game))
+    career = nil
+    game.save.player.badges.ZEPHYR = true
+    check(rowIds(newFn, game) == "POKE_BALL,HEAL_BALL,NEST_BALL,FRIEND_BALL,DRIFT_BALL",
+      label .. " ZEPHYRBADGE list wrong: " .. rowIds(newFn, game))
+
+    -- D. Crafting: one Apricorn each, never lost on a full pocket; repeats
+    -- do not count toward HEAVY and LURE; four different ones do.
+    local inv = game.save.inventory
+    local s = newFn(game)
+    local function make(id)
+      for _, r in ipairs(s:rows()) do
+        if r.recipe and r.recipe.id == id then s:make(r.recipe) return true end
+      end
+      return false
+    end
+    inv.RED_APRICORN, inv.PNK_APRICORN, inv.YLW_APRICORN, inv.GRN_APRICORN = 4, 1, 1, 1
+    local Bag_ = rec.stubs["src.inventory.Bag"]
+    local realAdd = Bag_.add
+    Bag_.add = function() return false end
+    make("POKE_BALL")
+    Bag_.add = realAdd
+    check(inv.RED_APRICORN == 4 and inv.POKE_BALL == nil, label .. " a full pocket ate the RED APRICORN")
+    for _ = 1, 4 do make("POKE_BALL") end
+    check(inv.POKE_BALL == 4 and inv.RED_APRICORN == nil, label .. " 4 RED did not make 4 POKE BALLS")
+    check(not rowIds(newFn, game):find("HEAVY_BALL"), label .. " repeats opened HEAVY")
+    make("HEAL_BALL"); make("NEST_BALL")
+    check(not rowIds(newFn, game):find("HEAVY_BALL"), label .. " 3 kinds opened HEAVY")
+    make("FRIEND_BALL")
+    check(inv.FRIEND_BALL == 1 and inv.GRN_APRICORN == nil, label .. " FRIEND BALL recipe wrong")
+    check(rowIds(newFn, game) == "POKE_BALL,HEAL_BALL,NEST_BALL,FRIEND_BALL,HEAVY_BALL,LURE_BALL,DRIFT_BALL",
+      label .. " 4 kinds did not open HEAVY and LURE: " .. rowIds(newFn, game))
+    check(s.message and s.message[2] == "FRIEND BALL!", label .. " craft line wrong")
+
+    -- E. Kurt opens the whole book, early rows stay while the mode is on.
+    rec.saveStore.caseGiven = true
+    local full = rowIds(newFn, game)
+    check(full == "POKE_BALL,HEAL_BALL,NEST_BALL,FRIEND_BALL,HEAVY_BALL,LURE_BALL," .. TODAY,
+      label .. " after Kurt the book is not whole: " .. full)
+
+    -- F. Mode switched off later: today's rows exactly.
+    modeOn = false
+    check(rowIds(newFn, game) == TODAY, label .. " mode switched off kept early rows")
+  end
+
+  -- G. A full key pocket: no case, reported once, tried again next map; a
+  -- continue counts as entering the map again.
+  modeOn = true
+  local rec2, game2 = boot(found)
+  if rec2 then
+    local Bag_ = rec2.stubs["src.inventory.Bag"]
+    local realAdd = Bag_.add
+    Bag_.add = function() return false end
+    enterMap(rec2, game2, "PLAYERS_HOUSE_2F")
+    enterMap(rec2, game2, "NEW_BARK_TOWN")
+    Bag_.add = realAdd
+    check(game2.save.inventory.BALL_CASE == nil and #rec2.queued == 0, label .. " a refused add still spoke")
+    for _, fn in ipairs(rec2.events["save.loading"] or {}) do pcheck(label .. " load", fn, {}) end
+    enterMap(rec2, game2, "NEW_BARK_TOWN")
+    check(game2.save.inventory.BALL_CASE == 1, label .. " a continue on the same map did not retry the case")
+    -- Already carrying one (dev shelf): marked, nothing added, no line.
+    local rec3, game3 = boot(found)
+    if rec3 then
+      game3.save.inventory.BALL_CASE = 1
+      enterMap(rec3, game3, "PLAYERS_HOUSE_2F")
+      check(game3.save.inventory.BALL_CASE == 1 and #rec3.queued == 0 and rec3.saveStore.lwlCaseGiven == true,
+        label .. " a carried case was doubled or announced")
+    end
+  end
+
+  -- H. A throwing livingWithTheLand reads as OFF.
+  local bad = { tmc_extras = { exports = { tmc_extras = {
+    livingWithTheLand = function() error("boom") end } } } }
+  local rec4, game4, newFn4 = boot(bad)
+  if rec4 then
+    enterMap(rec4, game4, "PLAYERS_HOUSE_2F")
+    check(game4.save.inventory.BALL_CASE == nil, label .. " an erroring flag read as ON")
+    check(newFn4 and rowIds(newFn4, game4) == TODAY, label .. " an erroring flag changed the rows")
+  end
+end
+
 --------------------------------------------------------------------- report
 
 print(("hook_harness: %d checks, %d failures"):format(checks, #failures))
