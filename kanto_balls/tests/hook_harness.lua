@@ -2677,6 +2677,58 @@ do
       label .. " catch leans were not catch1..3 exactly (" .. #si .. ")")
   end
 
+  -- 0.9.11: the ILEX shrine action (Shadow Pokemon's addShrineAction).
+  do
+    local added
+    local foundS = {
+      trainer_journey = found.trainer_journey,
+      shadow_pokemon = { exports = { addShrineAction = function(def) added = def; return true end } },
+    }
+    local okS, errS, recS = loadMod(2, { cheap_balls = false, canon_balls = true },
+      foundS, "crystal", "crystal")
+    check(okS, label .. " shrine entry chunk -> " .. tostring(errS))
+    if okS then
+      local g = fakeGame(KURT, "63:63bd")
+      recS.modGame = g
+      for _, fn in ipairs(recS.events["game.ready"] or {}) do pcheck(label .. " shrine ready", fn, { game = g }) end
+      check(added and added.id == "kanto_balls:cleanse", label .. " shrine action not registered on game.ready")
+      if added then
+        local inv = g.save.inventory
+        check(added.available(g) == false, label .. " shrine offered with no DARK BALL")
+        inv.DARK_BALL, inv.ULTRA_BALL = 2, 0
+        local before = #leans
+        check(added.available(g) == true, label .. " shrine not offered with a DARK BALL")
+        local pages = added.run(g)
+        check(#pages == 3 and pages[3] == "You learned how to\nCLEANSE in a CASE.",
+          label .. " first shrine cleanse did not teach (" .. #pages .. " pages)")
+        for _, p in ipairs(pages) do
+          local n = 0
+          for line in p:gmatch("[^\n]+") do n = n + 1; check(#line <= 18, label .. " shrine line > 18: " .. line) end
+          check(n <= 2, label .. " shrine page over two lines")
+        end
+        check(inv.DARK_BALL == 1 and inv.ULTRA_BALL == 1, label .. " shrine did not trade 1 DARK for 1 ULTRA")
+        check(g.save.recipeUnlocks and g.save.recipeUnlocks["kanto_balls:cleanse"] == true,
+          label .. " shrine did not teach the CLEANSE row")
+        check(#leans == before + 1 and leans[#leans][3] == "kanto_balls:dark_ball:swap1",
+          label .. " shrine's first swap did not lean Selfless once")
+        pages = added.run(g)
+        check(#pages == 2 and (inv.DARK_BALL or 0) == 0 and inv.ULTRA_BALL == 2,
+          label .. " taught shrine cleanse wrong (" .. #pages .. " pages)")
+        -- SAVE TEST: PACK and PC both refuse -> nothing taken, no pages.
+        inv.DARK_BALL, inv.ULTRA_BALL = 1, 99
+        local B = recS.stubs["src.inventory.Bag"]
+        local IPM = recS.stubs["src.ui.gen2.ItemPcMenu"]
+        local pc0, ipm0, kb = B.pcAdd, IPM.pcAdd, IPM._kbPcOriginals
+        B.pcAdd = function() return false end
+        IPM.pcAdd = function() return false end
+        local okRun, refused = pcall(added.run, g)
+        B.pcAdd, IPM.pcAdd = pc0, ipm0
+        check(okRun and #refused == 0 and inv.DARK_BALL == 1,
+          label .. " a refused shrine trade took the DARK BALL")
+      end
+    end
+  end
+
   -- SAVE TEST: Kurt's trade with nowhere to put the ULTRA keeps the DARK.
   local ok2, err2, rec2 = loadMod(2, { cheap_balls = false, canon_balls = true,
     vanilla_bag_limits = true }, found, "crystal", "crystal")

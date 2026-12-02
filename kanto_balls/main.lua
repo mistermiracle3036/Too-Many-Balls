@@ -78,7 +78,7 @@
 -- versioning with shop_events.)
 
 return function(mod)
-  local VERSION = "0.9.10"
+  local VERSION = "0.9.11"
   -- 0.9.1: 0.9.0 with two comments reworded for modkit's MK301 lint;
   -- 0.9.0 was pushed but never built.
   -- 0.9.0: ROUND 2, the first batch of the approved new balls
@@ -2300,6 +2300,40 @@ return function(mod)
     return where
   end
   mod.exports._cleanseOneDarkBall = cleanseOneDarkBall  -- tests/hook_harness.lua
+
+  -- 0.9.11 THE ILEX SHRINE also cleanses and teaches (2026-11-30).  Shadow Pokemon hosts the shrine and exports
+  -- addShrineAction (shadow_pokemon 0.8.24 contract
+  -- "Shrine action"; the NAME is still to be confirmed).  Our pages
+  -- show BEFORE its purification flow.  Registered on game.ready because
+  -- Shadow may load after us; ungated and pcall'd -- without Shadow
+  -- Pokemon, Kurt and the case still do it.  available() is called twice
+  -- (ready, then run), so run() re-checks by doing the trade itself.
+  local SHRINE_ACTION = {
+    id = "kanto_balls:cleanse",
+    available = function(game)
+      local inv = game and game.save and game.save.inventory
+      return GEN2 and type(inv) == "table" and (inv.DARK_BALL or 0) >= 1 or false
+    end,
+    run = function(game)
+      local save = game and game.save
+      local unlocks = save and save.recipeUnlocks
+      local taught = type(unlocks) == "table" and unlocks[CLEANSE_KEY] == true
+      local where = cleanseOneDarkBall(save)
+      if not where then return {} end   -- nowhere to put the ULTRA: nothing taken
+      local pages = { "The DARK BALL's\nshell turned pale.", "It became an\nULTRA BALL!" }
+      if not taught then pages[#pages + 1] = "You learned how to\nCLEANSE in a CASE." end
+      if where == "pc" then pages[#pages + 1] = Overflow.LINE end
+      return pages
+    end,
+  }
+  mod.exports._shrineAction = SHRINE_ACTION  -- tests/hook_harness.lua
+  if GEN2 then
+    mod.events:on("game.ready", function()
+      local h = type(mod.find) == "function" and mod.find("shadow_pokemon")
+      local add = h and h.exports and h.exports.addShrineAction
+      if type(add) == "function" then pcall(add, SHRINE_ACTION) end
+    end)
+  end
 
   if GEN2 then
     local DARK_DROP_IN = 10
