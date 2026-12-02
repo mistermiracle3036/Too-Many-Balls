@@ -78,7 +78,7 @@
 -- versioning with shop_events.)
 
 return function(mod)
-  local VERSION = "0.9.14"
+  local VERSION = "0.9.15"
   -- 0.9.1: 0.9.0 with two comments reworded for modkit's MK301 lint;
   -- 0.9.0 was pushed but never built.
   -- 0.9.0: ROUND 2, the first batch of the approved new balls
@@ -2351,6 +2351,30 @@ return function(mod)
     -- (battle/gen2/Battle.lua: NORMAL 0, FISH 4, TREE 8).
     local PLAIN_TYPES = { [0] = true, [4] = true, [8] = true }
 
+    -- Would one DARK BALL fit?  A dry run of the real Overflow.give against
+    -- a COPY of every save table the Bag and the PC touch (engine v0.4.8
+    -- Bag.lua:344-469, ItemPcMenu.lua:294-302: inventory, bagOrder,
+    -- bagStacks, pcItems, pcOrder, pcStacks), so it answers exactly as the
+    -- give would and changes nothing.
+    local ROOM_KEYS = { "inventory", "bagOrder", "bagStacks", "pcItems", "pcOrder", "pcStacks" }
+    local function deepCopy(t)
+      if type(t) ~= "table" then return t end
+      local c = {}
+      for k, v in pairs(t) do c[k] = deepCopy(v) end
+      return c
+    end
+    local function darkDropFits()
+      local game = mod.game
+      local save = game and game.save
+      if not (save and game.data) then return false end
+      local scratch = setmetatable({}, { __index = save })
+      for _, k in ipairs(ROOM_KEYS) do scratch[k] = deepCopy(save[k]) end
+      local ok, where = pcall(Overflow.give, { game = { save = scratch, data = game.data } },
+        "DARK_BALL", 1)
+      return ok and where ~= nil
+    end
+    mod.exports._darkDropFits = darkDropFits  -- tests/hook_harness.lua
+
     mod.events:on("battle.ended", function(p)
       local b = p and p.battle
       if p == nil or p.result ~= "win" or type(b) ~= "table" then return end
@@ -2358,6 +2382,11 @@ return function(mod)
       if b.inBattleTowerBattle then return end
       local cls = b.trainer.classId or b.trainer.class
       if not ROCKET_CLASSES[cls] then return end
+      -- 0.9.15:
+      --  the drop is rolled only
+      -- when a DARK BALL would fit, so a full PACK + full PC (possible only
+      -- with VANILLA BAG LIMITS on) shows nothing and loses nothing.
+      if not darkDropFits() then return end
       if love.math.random(DARK_DROP_IN) ~= 1 then return end
       local ok, where = pcall(Overflow.give, mod, "DARK_BALL", 1)
       if not ok or not where then

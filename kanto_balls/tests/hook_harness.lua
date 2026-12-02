@@ -2564,6 +2564,37 @@ do
     local miss = rocketWin("GRUNTM")
     check(game.save.inventory.DARK_BALL == 2 and #miss.events == 0,
       label .. " a failed roll dropped one")
+    -- 0.9.15 SAVE TEST:
+    --  the room check is a dry run that changes nothing ...
+    local function invCopy()
+      local t = {}
+      for k, v in pairs(game.save.inventory) do t[k] = v end
+      return t
+    end
+    local before = invCopy()
+    check(rec.exports._darkDropFits() == true, label .. " room check said full with room")
+    local after = invCopy()
+    local unchanged = true
+    for k, v in pairs(before) do if after[k] ~= v then unchanged = false end end
+    for k, v in pairs(after) do if before[k] ~= v then unchanged = false end end
+    check(unchanged and game.save.pcItems == nil or unchanged,
+      label .. " the room check changed the bag")
+    -- ... and with PACK and PC both refusing, no roll is taken at all.
+    local B = rec.stubs["src.inventory.Bag"]
+    local IPM = rec.stubs["src.ui.gen2.ItemPcMenu"]
+    local add0, pc0, ipm0 = B.add, B.pcAdd, IPM.pcAdd
+    B.add = function() return false end
+    B.pcAdd = function() return false end
+    IPM.pcAdd = function() return false end
+    local rolled = false
+    love.math.random = function() rolled = true; return 1 end
+    roll = 1
+    local full = rocketWin("GRUNTM")
+    check(not rolled, label .. " the drop was rolled with no room")
+    check(#full.events == 0 and game.save.inventory.DARK_BALL == 2,
+      label .. " a full-storage Rocket win showed or changed something")
+    B.add, B.pcAdd, IPM.pcAdd = add0, pc0, ipm0
+    love.math.random = function() return roll end
     love.math.random = realRandom
     love = hadLove
   end

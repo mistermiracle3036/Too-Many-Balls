@@ -10,7 +10,7 @@ zips on one release is what broke the in-launcher updater, because the
 engine caches release assets per REPO and could not tell them apart. Shop
 Events was folded in; there is one mod and one zip now.
 
-## 0.9.14
+## 0.9.15
 
 **Updating from 0.8.8?** Sixteen new balls on Gold, Silver and Crystal:
 DARK BALL (0.9.7, and its cleansing below), plus fifteen more:
@@ -23,6 +23,12 @@ released Crystal Ball catch gives back what it was holding, TAKE BACK returns
 every kind of ball that fits, free balls go to your PC when the ball pocket is
 full, Kurt hands over the case even with a full ball pocket, your item PC has
 no limit (0.9.6), and the fixes in 0.9.3 and 0.9.4.
+
+**New in 0.9.15:** with VANILLA BAG LIMITS on, a Rocket only has a chance to
+drop a DARK BALL when there's room for it in your PACK or PC, so a drop can
+never be lost to full storage.
+
+## 0.9.14
 
 **New in 0.9.14:** DARK BALL catches and cleansings made while Trainer
 Journey is switched off no longer use up their ethos count. Your first three
