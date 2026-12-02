@@ -78,7 +78,7 @@
 -- versioning with shop_events.)
 
 return function(mod)
-  local VERSION = "0.9.12"
+  local VERSION = "0.9.13"
   -- 0.9.1: 0.9.0 with two comments reworded for modkit's MK301 lint;
   -- 0.9.0 was pushed but never built.
   -- 0.9.0: ROUND 2, the first batch of the approved new balls
@@ -3345,13 +3345,53 @@ return function(mod)
   local function craft(save, data, recipe)
     if not (save and recipe) then return false, "no save" end
     if not canCraft(save, recipe) then return false, "need more" end
-    if not Bag.add(save, recipe.id, 1, data) then
-      return false, "pack full"
+    if Bag.add(save, recipe.id, 1, data) then
+      for id, need in pairs(recipe.inputs) do
+        Bag.remove(save, id, need)
+      end
+      return true
     end
+    -- 0.9.13 (; also review lead 2974): the add can be
+    -- refused only because the pocket is full of kinds, while using up the
+    -- LAST of an input ball would free the very slot it needs (CLEANSE with
+    -- one DARK BALL, WING with one FEATHER).  So: take the inputs, try
+    -- again, and if it is still refused put every input back exactly.  The
+    -- put-back always fits -- it returns the bag to the state it was just
+    -- in -- and is checked anyway; a failure there is reported, never
+    -- silent.
+    -- Only when it can help: some input in the output's own pocket runs out.
+    local okP, outPocket = pcall(Bag.pocketOf, recipe.id, data)
+    local frees = false
+    for id, need in pairs(recipe.inputs) do
+      local okI, inPocket = pcall(Bag.pocketOf, id, data)
+      if okP and okI and inPocket == outPocket and held(save, id) == need then frees = true end
+    end
+    if not frees then return false, "pack full" end
+    -- The put-back restores a SNAPSHOT (counts, the bag's order list and
+    -- its stack table), not Bag.add, so it cannot be refused and leaves
+    -- the bag exactly as it was (engine v0.4.8 Bag.lua:443-469 keeps
+    -- save.inventory, save.bagOrder and save.bagStacks).
+    local function copy(t)
+      if type(t) ~= "table" then return t end
+      local c = {}
+      for k, v in pairs(t) do c[k] = copy(v) end
+      return c
+    end
+    local snap = { inventory = copy(save.inventory), bagOrder = copy(save.bagOrder),
+                   bagStacks = copy(save.bagStacks) }
     for id, need in pairs(recipe.inputs) do
       Bag.remove(save, id, need)
     end
-    return true
+    if Bag.add(save, recipe.id, 1, data) then return true end
+    -- IN PLACE: screens and callers hold these very tables.
+    local function restore(key)
+      local live, old = save[key], snap[key]
+      if type(live) ~= "table" or type(old) ~= "table" then save[key] = old return end
+      for k in pairs(live) do live[k] = nil end
+      for k, v in pairs(old) do live[k] = v end
+    end
+    restore("inventory"); restore("bagOrder"); restore("bagStacks")
+    return false, "pack full"
   end
 
   ----------------------------------------------------------------------
@@ -3525,7 +3565,16 @@ return function(mod)
         local pocket = Bag.pocketOf(recipe.id, self.data)
         local existing = self.save.inventory[recipe.id]
         if not existing and Bag.slots(self.save, self.data, pocket)
-            >= Bag.capacity(self.data, pocket) then return 0 end
+            >= Bag.capacity(self.data, pocket) then
+          -- 0.9.13: using up the last of an input in the same pocket frees
+          -- its slot, and craft() can then make exactly one.
+          for id, need in pairs(recipe.inputs) do
+            if held(self.save, id) == need and Bag.pocketOf(id, self.data) == pocket then
+              return 1
+            end
+          end
+          return 0
+        end
         return math.max(0, 99 - (existing or 0))
       end)
       if not ok or type(room) ~= "number" then

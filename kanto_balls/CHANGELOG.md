@@ -10,7 +10,7 @@ zips on one release is what broke the in-launcher updater, because the
 engine caches release assets per REPO and could not tell them apart. Shop
 Events was folded in; there is one mod and one zip now.
 
-## 0.9.12
+## 0.9.13
 
 **Updating from 0.8.8?** Sixteen new balls on Gold, Silver and Crystal:
 DARK BALL (0.9.7, and its cleansing below), plus fifteen more:
@@ -23,6 +23,13 @@ released Crystal Ball catch gives back what it was holding, TAKE BACK returns
 every kind of ball that fits, free balls go to your PC when the ball pocket is
 full, Kurt hands over the case even with a full ball pocket, your item PC has
 no limit (0.9.6), and the fixes in 0.9.3 and 0.9.4.
+
+**New in 0.9.13:** with a full BALL pocket, the BALL CASE no longer says "No
+room for it." when the trade uses up your last ball of a kind. CLEANSE with
+your last DARK BALL, or a WING BALL from your last FEATHER BALL, now works,
+because the used-up ball frees the slot the new one needs.
+
+## 0.9.12
 
 **New in 0.9.12:** a Pokemon you hook with a fishing rod, or find under a
 Rock Smash rock, now comes out a Shadow Pokemon when caught in a DARK BALL,

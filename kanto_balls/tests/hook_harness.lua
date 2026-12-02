@@ -2677,6 +2677,66 @@ do
         s:make(row.recipe)
         check(inv.DARK_BALL == 1 and inv.ULTRA_BALL == 99,
           label .. " a refused case trade took the DARK BALL")
+
+        -- 0.9.13 SAVE TEST: a BALL pocket full of KINDS.
+        -- A slot-counting bag: BALL holds 2 kinds, 99 per stack.
+        local B = rec.stubs["src.inventory.Bag"]
+        local saved = { add = B.add, slots = B.slots, capacity = B.capacity, pocketOf = B.pocketOf }
+        local function pocketOf(id) return tostring(id):find("_BALL$") and "BALL" or "ITEM" end
+        local function slots(sv, _, pocket)
+          local n = 0
+          for id, c in pairs(sv.inventory) do if c and c > 0 and pocketOf(id) == pocket then n = n + 1 end end
+          return n
+        end
+        B.pocketOf = function(id) return pocketOf(id) end
+        B.slots = slots
+        B.capacity = function(_, pocket) return pocket == "BALL" and 2 or 20 end
+        B.add = function(sv, id, qty)
+          qty = qty or 1
+          local have = sv.inventory[id]
+          if not have and slots(sv, nil, pocketOf(id)) >= (pocketOf(id) == "BALL" and 2 or 20) then return false end
+          if (have or 0) + qty > 99 then return false end
+          sv.inventory[id] = (have or 0) + qty
+          return true
+        end
+        local function snapshot()
+          local t = {}
+          for k, v in pairs(inv) do t[k] = v end
+          return t
+        end
+        local function same(a, b)
+          for k, v in pairs(a) do if b[k] ~= v then return false end end
+          for k, v in pairs(b) do if a[k] ~= v then return false end end
+          return true
+        end
+        -- (1) the last DARK BALL frees the slot: one-for-one works, after a YES.
+        for k in pairs(inv) do inv[k] = nil end
+        inv.BALL_CASE, inv.DARK_BALL, inv.POKE_BALL = 1, 1, 5
+        local _, ready = s:readiness(row.recipe)
+        check(ready == true, label .. " CLEANSE with the last DARK BALL read as PACK FULL")
+        s:make(row.recipe)
+        check(inv.ULTRA_BALL == 1 and (inv.DARK_BALL or 0) == 0 and inv.POKE_BALL == 5,
+          label .. " CLEANSE refused a one-for-one that fits")
+        -- (2) two DARK BALLs: nothing frees a slot, so it refuses and the bag
+        -- is EXACTLY as it was (the put-back).
+        for k in pairs(inv) do inv[k] = nil end
+        inv.BALL_CASE, inv.DARK_BALL, inv.POKE_BALL = 1, 2, 5
+        local before2 = snapshot()
+        local _, ready2 = s:readiness(row.recipe)
+        check(ready2 == false, label .. " a full pocket with 2 DARK BALLs read as ready")
+        s:make(row.recipe)
+        check(same(before2, inv), label .. " a refused CLEANSE changed the bag")
+        -- (3) the ladder: WING from the last FEATHER + an apricorn, pocket full.
+        local wingRow
+        for _, r in ipairs(s:rows()) do if r.recipe and r.recipe.id == "WING_BALL" then wingRow = r end end
+        if wingRow then
+          for k in pairs(inv) do inv[k] = nil end
+          inv.BALL_CASE, inv.FEATHER_BALL, inv.POKE_BALL, inv.WHT_APRICORN = 1, 1, 5, 1
+          s:make(wingRow.recipe)
+          check(inv.WING_BALL == 1 and (inv.FEATHER_BALL or 0) == 0 and (inv.WHT_APRICORN or 0) == 0,
+            label .. " WING from the last FEATHER on a full pocket was refused (lead 2974)")
+        end
+        for k, v in pairs(saved) do B[k] = v end
       end
     end
 
