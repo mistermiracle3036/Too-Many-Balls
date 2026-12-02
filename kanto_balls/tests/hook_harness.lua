@@ -2968,10 +2968,13 @@ do
     career = "POKE_BALL_SMITH"
     check(rowIds(newFn, game) == "POKE_BALL,FRIEND_BALL,DRIFT_BALL",
       label .. " smith head start wrong: " .. rowIds(newFn, game))
+    -- The ZEPHYRBADGE gate was thrown out (2026-12-02): a badge
+    -- opens nothing.  What opens the tier for a non-smith is a Desk gap.
     career = nil
     game.save.player.badges.ZEPHYR = true
-    check(rowIds(newFn, game) == "POKE_BALL,HEAL_BALL,NEST_BALL,FRIEND_BALL,DRIFT_BALL",
-      label .. " ZEPHYRBADGE list wrong: " .. rowIds(newFn, game))
+    check(rowIds(newFn, game) == "POKE_BALL",
+      label .. " a badge opened early rows: " .. rowIds(newFn, game))
+    career = "POKE_BALL_SMITH"
 
     -- D. Crafting: one Apricorn each, never lost on a full pocket; repeats
     -- do not count toward HEAVY and LURE; four different ones do.
@@ -2984,6 +2987,7 @@ do
       return false
     end
     inv.RED_APRICORN, inv.PNK_APRICORN, inv.YLW_APRICORN, inv.GRN_APRICORN = 4, 1, 1, 1
+    inv.WHT_APRICORN = 1
     local Bag_ = rec.stubs["src.inventory.Bag"]
     local realAdd = Bag_.add
     Bag_.add = function() return false end
@@ -2993,13 +2997,20 @@ do
     for _ = 1, 4 do make("POKE_BALL") end
     check(inv.POKE_BALL == 4 and inv.RED_APRICORN == nil, label .. " 4 RED did not make 4 POKE BALLS")
     check(not rowIds(newFn, game):find("HEAVY_BALL"), label .. " repeats opened HEAVY")
-    make("HEAL_BALL"); make("NEST_BALL")
-    check(not rowIds(newFn, game):find("HEAVY_BALL"), label .. " 3 kinds opened HEAVY")
     make("FRIEND_BALL")
     check(inv.FRIEND_BALL == 1 and inv.GRN_APRICORN == nil, label .. " FRIEND BALL recipe wrong")
-    check(rowIds(newFn, game) == "POKE_BALL,HEAL_BALL,NEST_BALL,FRIEND_BALL,HEAVY_BALL,LURE_BALL,DRIFT_BALL",
-      label .. " 4 kinds did not open HEAVY and LURE: " .. rowIds(newFn, game))
     check(s.message and s.message[2] == "FRIEND BALL!", label .. " craft line wrong")
+    make("DRIFT_BALL")
+    check(not rowIds(newFn, game):find("HEAVY_BALL"), label .. " 3 kinds opened HEAVY")
+    -- The fourth kind: HEAL BALL, recorded as a smith cannot reach it yet
+    -- (its tier waits on the design gap).  The gate reads the first-craft set.
+    local done = rec.saveStore.lwlFirstCrafts
+    check(done and done.POKE_BALL and done.FRIEND_BALL and done.DRIFT_BALL,
+      label .. " first crafts not recorded")
+    done.HEAL_BALL = true
+    check(rowIds(newFn, game) == "POKE_BALL,FRIEND_BALL,HEAVY_BALL,LURE_BALL,DRIFT_BALL",
+      label .. " 4 kinds did not open HEAVY and LURE: " .. rowIds(newFn, game))
+    career = nil
 
     -- E. Kurt opens the whole book, early rows stay while the mode is on.
     rec.saveStore.caseGiven = true

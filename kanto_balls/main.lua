@@ -3389,10 +3389,10 @@ return function(mod)
   -- With it ON and before Kurt's handover (caseGiven), the case shows a
   -- short list (2026-12-02):
   --   start    POKE BALL
-  --   early    HEAL, NEST, FRIEND, DRIFT -- at the ZEPHYRBADGE; a POKE BALL
-  --            SMITH (Trainer Journey career) has FRIEND and DRIFT from the
-  --            start.  TODO/CONFIRM: "when early opens" is open
-  --            (2026-12-02); earlyOpen() is the one place to change.
+  --   early    HEAL, NEST, FRIEND, DRIFT -- a POKE BALL SMITH (Trainer
+  --            Journey career) has FRIEND and DRIFT from the start; what
+  --            opens the tier for everyone else is a GAP in the design, still open
+  --            (earlyOpen() below is the one place to change).
   --   mastery  HEAVY, LURE -- after crafting 4 DIFFERENT early Balls (first
   --            crafts only: lwlFirstCrafts, a set, never a count of repeats)
   -- Everything else waits for Kurt, who opens the whole book as today.
@@ -3420,12 +3420,17 @@ return function(mod)
   }
   local MASTERY_AFTER = 4
   local FIRST_CRAFTS_KEY = "lwlFirstCrafts"
-  local okFM, FieldMovesLwl = false, nil
-  if GEN2 then okFM, FieldMovesLwl = pcall(require, "src.world.gen2.FieldMoves") end
 
+  -- What opens the early tier for a player who is NOT a POKE BALL SMITH.
+  -- The design (exchange/inbox/living-with-the-land-2026-12-02/
+  -- LIVING_WITH_THE_LAND_DESIGN.md section 4B) says only "other careers
+  -- unlock them through early Johto progression" and "Tier 1 -- Early Johto
+  -- (Violet / early rewards)".  A ZEPHYRBADGE gate was an
+  -- invented reading and was THROWN OUT 2026-12-02.
+  -- TODO/CONFIRM: the gap is open; nothing opens it until answered,
+  -- and this build is not published until then.
   local function earlyOpen(save)
-    return okFM and type(FieldMovesLwl) == "table"
-      and FieldMovesLwl.hasBadge(save, "ZEPHYR") == true
+    return false
   end
   -- Trainer Journey's career, read ungated ( proposes
   -- getCareer(); until Journey ships it, nobody gets the head start).

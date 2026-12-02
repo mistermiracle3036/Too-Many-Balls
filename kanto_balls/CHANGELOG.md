@@ -29,9 +29,11 @@ DARK BALL only when there is room for it (0.9.15).
 with the Land mode, the BALL CASE is put in your PACK right away, with a short
 list of recipes, one APRICORN each:
 - **From the start:** POKe BALL (red).
-- **From the ZEPHYRBADGE:** HEAL BALL (pink), NEST BALL (yellow), FRIEND BALL
-  (green) and DRIFT BALL. A POKE BALL SMITH can make FRIEND and DRIFT from the
-  start.
+- **Early:** HEAL BALL (pink), NEST BALL (yellow), FRIEND BALL (green) and
+  DRIFT BALL. A POKE BALL SMITH can make FRIEND and DRIFT from the start.
+  <!-- TODO/CONFIRM: what opens these for everyone else. -->
+
+
 - **After you have made four different early Balls:** HEAVY BALL (black) and
   LURE BALL (blue).
 - **When Kurt would hand you the case:** every other recipe opens, as usual.
