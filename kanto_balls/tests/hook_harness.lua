@@ -164,6 +164,7 @@ local function engineStubs(generation, versionId, engineLine)
     -- useItem), which is the whole reason the notes are inserted after.
     ["src.ui.gen2.BattleState"] = {
       ballPalette = function() return "PAL_BATTLE_OB_GRAY" end,
+      animForMove = function(_, move) return move end,
       useItem = function(self, itemId)
         if self._attempt then self._attempt(itemId) end
         -- 0.9.3: and consumeItem spends the thrown ball AFTER the attempt,
@@ -992,7 +993,7 @@ for _, gen in ipairs({ 1, 2 }) do
         -- 0.9.0: + the 17 ROUND 2 balls on Gen 2 (all obtainable: a shelf
         -- or the BALL CASE).  0.9.2: 15 -- MAGMA/AQUA GREAT removed.
         -- 0.9.7: 16 -- + DARK BALL (a Rocket drop).
-        local want = (gen == 2) and 36 or 8
+        local want = (gen == 2) and 50 or 8 -- includes 14 tactical loads
         if cheap then want = want + 6 end -- GS, BEAST and four artifacts
         local got = Bag_.capacity({}, pocket)
         check(got == base + want,
@@ -2057,7 +2058,7 @@ for _, version in ipairs({
       label .. " GS BALL shelf ownership is wrong")
 
     local cap = rec.stubs["src.inventory.Bag"].capacity({}, "BALL")
-    local expected = version.id == "crystal" and 53 or 54 -- +16 ROUND 2 (0.9.7 DARK)
+    local expected = version.id == "crystal" and 67 or 68 -- includes 14 tactical loads
     check(cap == expected,
       ("%s dev headroom is %s, expected %d")
         :format(label, tostring(cap), expected))
@@ -2106,8 +2107,8 @@ for _, mode in ipairs({ "option-off", "custom-pokeballs" }) do
     end
 
     local cap = rec.stubs["src.inventory.Bag"].capacity({}, "BALL")
-    check(cap == 41,
-      ("%s headroom is %s, expected 41 (12 + 13 + 16 ROUND 2)")
+    check(cap == 55,
+      ("%s headroom is %s, expected 55 (12 + 13 + 30 ROUND 2)")
         :format(label, tostring(cap)))
   end
 end
@@ -3138,6 +3139,378 @@ do
 end
 
 --------------------------------------------------------------------- report
+
+---------------------------------------------------------- tactical loads (#38)
+do
+  local integrations = {}
+  local ok, err, rec = loadMod(2, { canon_balls = true }, integrations, "crystal", "crystal")
+  check(ok, "tactical Crystal entry: " .. tostring(err))
+  if ok then
+    local game = fakeGame()
+    rec.modGame = game
+    local screenType = rec.stubs["src.ui.gen2.BattleState"]
+    local emit = rec.stubs["src.mods.Runtime"].emit
+    local tick = rec.stubs["src.core.Game2"].update
+    local inv = game.save.inventory
+    local function battle()
+      local b = {
+        wild = true, turn = 0, events = {}, stages = { enemy = {} },
+        player = { hp = 100, maxHp = 100 }, enemy = { species = "DITTO", hp = 100, maxHp = 100 },
+      }
+      -- Model exactly the method surface the mod calls, including its event
+      -- and boolean. The real clamp and Mist checks still need an engine run.
+      function b:changeStage(target, stat, delta)
+        assert(target == self.enemy)
+        local stages = self.stages.enemy
+        local old = stages[stat] or 0
+        stages[stat] = math.max(-6, math.min(6, old + delta))
+        if stages[stat] == old then return false end
+        table.insert(self.events, { kind = "stage", side = "enemy", stat = stat, stages = stages[stat] - old })
+        return true
+      end
+      function b:changeStageAgainstMist(source, target, stat, delta)
+        assert(source == self.player)
+        if self.mist then return false end
+        return self:changeStage(target, stat, delta)
+      end
+      return b
+    end
+
+    -- Supply only the listed RNG draws, in order. The continuation simulates
+    -- a vanilla result; it need not draw a byte. Observe both returns and calls.
+    local function toss(b, id, rolls, vanillaCaught, def)
+      local calls, draws, caught, rate = 0, 0, nil, nil
+      b.random = function(n)
+        draws = draws + 1
+        assert(n == 100 and rolls[draws] ~= nil, "unexpected RNG draw for " .. id)
+        return rolls[draws]
+      end
+      local opts = { battle = b, mon = b.enemy, def = def or {}, species = b.enemy.species,
+        catchRate = 40, random = b.random }
+      local screen = { battle = b, save = game.save, _save = game.save, _attempt = function()
+        caught, rate = rec.hooks["catch.rate"](function(_, _, _, o)
+          calls = calls + 1
+          return vanillaCaught == true, o.catchRate
+        end, id, b.enemy, opts.def, opts)
+        emit("battle.ball_thrown", { battle = b, ball = id, mon = b.enemy, caught = caught, rate = rate })
+      end }
+      screenType.useItem(screen, id)
+      b.turn = b.turn + 1
+      emit("battle.turn_ended", { battle = b, turn = b.turn })
+      check(draws == #rolls, id .. " RNG count")
+      return { queue = screen.queue, caught = caught, rate = rate, calls = calls }
+    end
+    local function canRun(b)
+      local wrap = rec.hooks["battle.run"]
+      return wrap and wrap(function() return false end, { battle = b }) or false
+    end
+    local function page(t, i, line)
+      return t.queue[i] and t.queue[i].text == line
+    end
+    local function effect(label, test)
+      pcheck("tactical " .. label, test)
+    end
+
+    effect("registration and multipliers", function()
+      local pure = rec.exports._round2Mult
+      local redOk, _, red = loadMod(1, {})
+      check(redOk, "tactical Gen 1 control loads")
+      for _, row in ipairs({
+        { "SLAG", "STEEL", 3, 3.5 }, { "FLASH", "NORMAL", 3, 3.5 },
+        { "LULL", "NORMAL", 1, 1 }, { "FROST", "WATER", 3, 3 },
+        { "EMBER", "GRASS", 3, 3 }, { "BOUNCE", "NORMAL", 1.3, 1.6 },
+        { "AURA", "NORMAL", 1.5, 1.5 },
+      }) do
+        for tier = 1, 2 do
+          local id = row[1] .. (tier == 2 and "_BALL_OC" or "_BALL")
+          local name = row[1] .. (tier == 2 and " BALL+" or " BALL")
+          local item = rec.registries.items[id]
+          check(item and item.name == name and #name <= 12, id .. " Bag label")
+          if item then
+            local first, second = item.description:match("^([^\n]+)\n([^\n]+)$")
+            check(first and #first <= 18 and #second <= 18, id .. " Bag description")
+          end
+          check(not red.registries.items[id], id .. " absent on Red")
+          local def = { types = { row[2] }, baseStats = { speed = 100 } }
+          check(pure(id, {}, def) == row[tier + 2], id .. " multiplier")
+          local t = toss(battle(), id, tier == 2 and { 99 } or {}, true, def)
+          check(t.caught and t.calls == 1 and t.rate == math.floor(40 * row[tier + 2]),
+            id .. " catch hook rate and success pair")
+        end
+      end
+      for _, suffix in ipairs({ "_BALL", "_BALL_OC" }) do
+        local m = suffix == "_BALL" and 3 or 3.5
+        check(pure("SLAG" .. suffix, {}, { types = { "ROCK" } }) == m, "SLAG rock")
+        check(pure("SLAG" .. suffix, {}, {}) == 1, "SLAG neutral")
+        check(pure("FLASH" .. suffix, { species = "ABRA" }, {}) == m, "FLASH runner")
+        check(pure("FLASH" .. suffix, {}, { types = { "FLYING" }, baseStats = { speed = 99 } }) == 1,
+          "FLASH slow non-runner")
+      end
+    end)
+
+    effect("Seals dust rendering route", function()
+      local calls = {}
+      local screen = {
+        turnFor = function(_, side) assert(side == "player"); return 0 end,
+        startAnim = function(_, key, opts)
+          calls[#calls + 1] = key
+          check(opts.turn == 0 and opts.isMove, "dust respects battle-scene setting")
+          return false -- no Seals script installed
+        end,
+      }
+      check(screenType.animForMove(screen, "KB_CONFETTI", "player") == false
+        and calls[1] == "pokeball_seals_POP", "optional registered Seals POP")
+      screen.startAnim = function(_, key) return key == "pokeball_seals_POP" end
+      check(screenType.animForMove(screen, "KB_CONFETTI", "player") == true, "Seals script plays")
+      check(screenType.animForMove(screen, "TACKLE", "enemy") == "TACKLE",
+        "ordinary animation delegates")
+    end)
+
+    effect("season lookup", function()
+      for _, row in ipairs({ { "FROST", "ICE", "winter" }, { "EMBER", "FIRE", "summer" } }) do
+        for _, suffix in ipairs({ "_BALL", "_BALL_OC" }) do
+          local id = row[1] .. suffix
+          local function rate(kind)
+            return toss(battle(), id, suffix == "_BALL" and {} or { 99 }, true, { types = { kind } }).rate
+          end
+          integrations.seasons = { exports = { season = function() return row[3], "override" end } }
+          check(rate(row[2]) == 140 and rate("NORMAL") == 40, id .. " season and type together")
+          integrations.seasons.exports.season = function() return "spring" end
+          check(rate(row[2]) == 120, id .. " off-season")
+          integrations.seasons.exports.season = function() error("offline") end
+          check(rate(row[2]) == 120, id .. " failed Seasons read")
+          integrations.seasons = nil
+          check(rate(row[2]) == 120, id .. " without Seasons")
+        end
+      end
+    end)
+
+    effect("SLAG breakout", function()
+      for _, oc in ipairs({ false, true }) do
+        local b = battle()
+        toss(b, oc and "SLAG_BALL_OC" or "SLAG_BALL", oc and { 99 } or {})
+        check(b.stages.enemy.defense == (oc and -2 or -1), "SLAG Defense")
+        check((b.stages.enemy.attack or 0) == (oc and 1 or 0), "SLAG Attack")
+        check(b.enemy.defense == nil and b.enemy.attack == nil, "SLAG changes only battle stages")
+      end
+    end)
+
+    effect("FLASH breakout", function()
+      for _, oc in ipairs({ false, true }) do
+        local b = battle()
+        toss(b, oc and "FLASH_BALL_OC" or "FLASH_BALL", oc and { 99 } or {})
+        check(b.stages.enemy.accuracy == (oc and -2 or -1), "FLASH Accuracy")
+        check(not canRun(battle()) and canRun(b) and not canRun(b), "FLASH one player escape")
+      end
+      local b = battle()
+      toss(b, "FLASH_BALL", {})
+      emit("battle.turn_ended", { battle = b, turn = 2 })
+      check(not canRun(b), "unused FLASH expires after next turn")
+    end)
+
+    effect("LULL breakout", function()
+      local b = battle()
+      check(toss(b, "LULL_BALL", {}).rate == 40, "LULL first throw")
+      check(toss(b, "LULL_BALL_OC", { 99 }).rate == 60, "LULL Standard adds 0.5")
+      check(toss(b, "LULL_BALL", {}).rate == 90, "LULL plus adds 0.75")
+      for i = 1, 8 do toss(b, "LULL_BALL_OC", { 99 }) end
+      check(toss(b, "LULL_BALL_OC", { 99 }).rate == 180, "LULL plus cap")
+      check(toss(b, "LULL_BALL", {}).rate == 160, "LULL Standard cap")
+      check(toss(battle(), "LULL_BALL", {}).rate == 40, "LULL battle isolation")
+      local standard = battle()
+      for i = 1, 10 do toss(standard, "LULL_BALL", {}) end
+      check(toss(standard, "LULL_BALL_OC", { 99 }).rate == 160, "Standard cannot bank excess mist")
+      emit("battle.ended", { battle = { battle = b }, result = "caught" })
+      check(toss(b, "LULL_BALL", {}).rate == 40, "LULL screen-only catch cleanup")
+    end)
+
+    for _, kind in ipairs({ "FROST", "EMBER" }) do
+      effect(kind .. " chip", function()
+        for _, oc in ipairs({ false, true }) do
+          local b = battle()
+          local id = kind .. (oc and "_BALL_OC" or "_BALL")
+          local rolls = oc and { 99 } or {}
+          toss(b, id, rolls)
+          check(b.enemy.hp == (oc and 85 or 90), id .. " chip percent")
+          b.enemy.hp = 2
+          toss(b, id, rolls)
+          check(b.enemy.hp == 1, id .. " floor from 2 HP")
+          toss(b, id, rolls)
+          check(b.enemy.hp == 1, id .. " floor from 1 HP")
+          b.enemy.hp = 50
+          toss(b, id, rolls, true)
+          check(b.enemy.hp == 50, id .. " catch skips chip")
+        end
+      end)
+    end
+
+    effect("BOUNCE after spend", function()
+      for _, oc in ipairs({ false, true }) do
+        local id = oc and "BOUNCE_BALL_OC" or "BOUNCE_BALL"
+        local function rolls(roll) return oc and { 99, roll } or { roll } end
+        for _, n in ipairs({ 1, 99 }) do
+          local limit = oc and 75 or 60
+          inv[id] = n
+          local t = toss(battle(), id, rolls(limit - 1))
+          check(inv[id] == n and not (game.save.pcItems or {})[id], id .. " Bag refund at " .. n)
+          check(page(t, 2, "The ball came\nback to you!"), id .. " refund page after result")
+          toss(battle(), id, rolls(limit))
+          check((inv[id] or 0) == n - 1, id .. " missed refund boundary at " .. n)
+          inv[id] = n
+          toss(battle(), id, oc and { 99 } or {}, true)
+          check((inv[id] or 0) == n - 1, id .. " no refund on catch")
+        end
+      end
+    end)
+
+    local function forced(b, id, slot)
+      local t = toss(b, id, { 0, slot }, true)
+      check(t.caught == false and t.rate == 0 and t.calls == 0, id .. " replaces a guaranteed catch")
+      check(t.queue[1].kind == "ball-result", id .. " kept result first")
+      return t
+    end
+
+    effect("Confetti Dud 0..34", function()
+      for _, slot in ipairs({ 0, 34 }) do
+        local b = battle()
+        local t = forced(b, "SLAG_BALL_OC", slot)
+        check(b.stages.enemy.accuracy == -1 and not b.stages.enemy.defense
+          and not b.stages.enemy.attack, "Confetti replaces SLAG")
+        check(page(t, 2, "The shell popped\ninto bright dust!")
+            and page(t, 3, "Wild foe blinks!\nAccuracy fell!"), "Confetti M1/M2")
+        check(t.queue[2] and t.queue[2].moveAnim == "KB_CONFETTI", "Confetti visual")
+      end
+      local b = battle()
+      b.mist = true
+      local t = forced(b, "AURA_BALL_OC", 34)
+      check(not b.stages.enemy.accuracy and not page(t, 3, "Wild foe blinks!\nAccuracy fell!"),
+        "Confetti does not announce a blocked drop")
+    end)
+
+    effect("Smoke Pop 35..59", function()
+      for _, slot in ipairs({ 35, 59 }) do
+        local b = battle()
+        local t = forced(b, "LULL_BALL_OC", slot)
+        check(t.queue[2] and t.queue[2].moveAnim == "SMOKESCREEN", "Smoke Pop visual")
+        check(canRun(b) and not canRun(b), "Smoke Pop single escape")
+        check(toss(b, "LULL_BALL", {}).rate == 40, "Smoke Pop skips LULL stacking")
+      end
+    end)
+
+    effect("Static Kickback 60..79", function()
+      for _, hp in ipairs({ 100, 2, 1 }) do
+        local b = battle()
+        b.player.hp = hp
+        local t = forced(b, "FROST_BALL_OC", hp == 100 and 60 or 79)
+        check(b.player.hp == math.max(1, hp - 5) and b.enemy.hp == 100, "Static active lead floor")
+        check(t.queue[2] and t.queue[2].moveAnim == "THUNDERSHOCK", "Static spark at " .. hp)
+      end
+    end)
+
+    effect("Brush Ricochet 80..99", function()
+      local b = battle()
+      game.stack:push({ battle = b })
+      for _, slot in ipairs({ 80, 99 }) do
+        inv.BOUNCE_BALL_OC = 1
+        local t = forced(b, "BOUNCE_BALL_OC", slot)
+        check(not inv.BOUNCE_BALL_OC, "Brush skips refund")
+        check(page(t, 2, "The ball bounced\ninto tall grass!")
+            and page(t, 3, "A loose BERRY\nrolled out!"), "Brush M3/M4")
+      end
+      tick(game, 0)
+      check(not inv.BERRY, "Brush waits through battle")
+      game.stack:pop()
+      tick(game, 0)
+      tick(game, 0)
+      check(inv.BERRY == 2, "Brush pays both drops exactly once")
+    end)
+
+    effect("Brush full storage and retry", function()
+      local b = battle()
+      game.stack:push({ battle = b })
+      local t = forced(b, "AURA_BALL_OC", 80)
+      check(page(t, 3, "A loose BERRY\nrolled out!"), "Brush earns pending drop")
+      tick(game, 0)
+      game.stack:pop()
+      local bag = rec.stubs["src.inventory.Bag"]
+      local menu = rec.stubs["src.ui.gen2.ItemPcMenu"]
+      local originalAdd, originalPc, originalMenu = bag.add, bag.pcAdd, menu.pcAdd
+      bag.add = function() return false end
+      bag.pcAdd = function() return false end
+      menu.pcAdd = function() return false end
+      local prior = inv.BERRY
+      tick(game, 0)
+      check(inv.BERRY == prior and rec.saveStore.tacticalBrushOwed == 1, "full storage keeps debt")
+      game.stack:push({})
+      tick(game, 0)
+      game.stack:pop()
+      local pcPaid = 0
+      local function accept(_, id, qty)
+        assert(id == "BERRY" and qty == 1)
+        pcPaid = pcPaid + qty
+        return true
+      end
+      bag.pcAdd, menu.pcAdd = accept, accept
+      tick(game, 0)
+      tick(game, 0)
+      bag.add, bag.pcAdd, menu.pcAdd = originalAdd, originalPc, originalMenu
+      check(pcPaid == 1 and rec.saveStore.tacticalBrushOwed == 0 and inv.BERRY == prior,
+        "Brush uses PC precisely once")
+      local last = rec.queued[#rec.queued]
+      check(last and last[1][2] == "No room. It went\nto your PC.", "Brush shows PC destination")
+    end)
+
+    effect("rank reduces only overclock risk", function()
+      local b = battle()
+      for rank = 0, 4 do
+        integrations.trainer_journey = { exports = { trainer_journey = {
+          getProfession = function(id) assert(id == "ballmaker"); return { rank = rank } end,
+        } } }
+        local threshold = 20 - 2 * rank
+        local hit = toss(b, "AURA_BALL_OC", { threshold - 1, 60 }, true)
+        local safe = toss(b, "AURA_BALL_OC", { threshold }, true)
+        check(not hit.caught and hit.calls == 0 and safe.caught and safe.calls == 1,
+          "BALLMAKER rank " .. rank .. " risk boundary")
+        check(toss(b, "AURA_BALL", {}, true).caught, "Standard has no misfire roll")
+      end
+      integrations.trainer_journey = nil
+    end)
+
+    effect("AURA catch leaves both owners' fields alone", function()
+      for _, id in ipairs({ "AURA_BALL", "AURA_BALL_OC" }) do
+        local b = battle()
+        local mon = b.enemy
+        mon.heartGauge, mon.heartGaugeMax = 700, 1000
+        mon.dvs, mon.stats, mon.ability = { attack = 7 }, { defense = 35 }, "STATIC"
+        local t = toss(b, id, id == "AURA_BALL_OC" and { 99 } or {}, true)
+        check(t.caught and t.rate == 60 and t.calls == 1, id .. " wild-only capture")
+        check(mon.heartGauge == 700 and mon.heartGaugeMax == 1000 and mon.hp == 100
+          and mon.dvs.attack == 7 and mon.stats.defense == 35 and mon.ability == "STATIC"
+          and next(b.stages.enemy) == nil, id .. " unchanged catch data")
+      end
+    end)
+
+    effect("guards, stale events and ordinary catches", function()
+      local b = battle()
+      b.wild = false
+      local t = toss(b, "FROST_BALL_OC", {}, false, { types = { "ICE" } })
+      check(t.rate == 40 and b.enemy.hp == 100, "trainer synthetic callback gives no tactics")
+      b.wild = true
+      emit("battle.ball_thrown", { battle = b, mon = b.enemy, ball = "FROST_BALL_OC", caught = false })
+      check(b.enemy.hp == 100, "upstream catch veto has no ticket")
+      local record = b.enemy
+      local caught, rate = rec.hooks["catch.rate"](function() return false, 0 end, "FROST_BALL",
+        record, {}, { battle = b, mon = record, catchRate = 40 })
+      emit("battle.ball_thrown", { battle = b, mon = record, ball = "FROST_BALL", caught = caught, rate = rate })
+      check(caught == false and rate == 0 and record.hp == 100, "downstream veto kept both returns")
+      toss(b, "FROST_BALL", {})
+      emit("battle.ball_thrown", { battle = b, mon = b.enemy, ball = "FROST_BALL", caught = false })
+      check(b.enemy.hp == 90, "duplicate miss ignored")
+      toss(b, "FROST_BALL", {}, true)
+      check(b.enemy.hp == 90, "caught event leaves HP alone")
+    end)
+  end
+end
 
 print(("hook_harness: %d checks, %d failures"):format(checks, #failures))
 for _, f in ipairs(failures) do print("  FAIL " .. f) end

@@ -343,6 +343,57 @@ return function(mod)
     { id = "PLASMA_BALL", name = "PLASMA BALL", price = 1000, shelf = "mart",
       desc = "Good on ELECTRIC\nand STEEL types.",
       body = { 128, 192, 232 }, accent = {  32,  40,  72 } },
+    -- Tactical loads share a shell colour. The plus is part of the Bag name.
+    { id = "SLAG_BALL", name = "SLAG BALL", price = 0, shelf = "craft",
+      tactical = "SLAG", desc = "Cracks the foe's\nDEF on breakout.",
+      body = { 152, 144, 128 }, accent = { 216, 208, 192 } },
+    { id = "SLAG_BALL_OC", name = "SLAG BALL+", price = 0, shelf = "craft",
+      tactical = "SLAG", overclock = true, desc = "Cracks the foe's\nDEF on breakout.",
+      body = { 152, 144, 128 }, accent = { 216, 208, 192 } },
+    { id = "FLASH_BALL", name = "FLASH BALL", price = 0, shelf = "craft",
+      tactical = "FLASH", desc = "Fast foes blink\nand lose accuracy.",
+      body = { 232, 192, 64 }, accent = { 248, 248, 200 } },
+    { id = "FLASH_BALL_OC", name = "FLASH BALL+", price = 0, shelf = "craft",
+      tactical = "FLASH", overclock = true, desc = "Fast foes blink\nand lose accuracy.",
+      body = { 232, 192, 64 }, accent = { 248, 248, 200 } },
+    { id = "LULL_BALL", name = "LULL BALL", price = 0, shelf = "craft",
+      tactical = "LULL", desc = "Mist builds after\neach breakout.",
+      body = { 176, 136, 184 }, accent = { 232, 208, 224 } },
+    { id = "LULL_BALL_OC", name = "LULL BALL+", price = 0, shelf = "craft",
+      tactical = "LULL", overclock = true, desc = "Mist builds after\neach breakout.",
+      body = { 176, 136, 184 }, accent = { 232, 208, 224 } },
+    { id = "FROST_BALL", name = "FROST BALL", price = 0, shelf = "craft",
+      tactical = "FROST", desc = "Chips the foe on\na failed catch.",
+      body = { 112, 168, 216 }, accent = { 216, 240, 248 } },
+    { id = "FROST_BALL_OC", name = "FROST BALL+", price = 0, shelf = "craft",
+      tactical = "FROST", overclock = true, desc = "Chips the foe on\na failed catch.",
+      body = { 112, 168, 216 }, accent = { 216, 240, 248 } },
+    { id = "EMBER_BALL", name = "EMBER BALL", price = 0, shelf = "craft",
+      tactical = "EMBER", desc = "Chips the foe on\na failed catch.",
+      body = { 184, 80, 48 }, accent = { 248, 184, 80 } },
+    { id = "EMBER_BALL_OC", name = "EMBER BALL+", price = 0, shelf = "craft",
+      tactical = "EMBER", overclock = true, desc = "Chips the foe on\na failed catch.",
+      body = { 184, 80, 48 }, accent = { 248, 184, 80 } },
+    { id = "BOUNCE_BALL", name = "BOUNCE BALL", price = 0, shelf = "craft",
+      tactical = "BOUNCE", desc = "May bounce back\nafter a breakout.",
+      body = { 152, 192, 96 }, accent = { 224, 240, 192 } },
+    { id = "BOUNCE_BALL_OC", name = "BOUNCE BALL+", price = 0, shelf = "craft",
+      tactical = "BOUNCE", overclock = true, desc = "May bounce back\nafter a breakout.",
+      body = { 152, 192, 96 }, accent = { 224, 240, 192 } },
+    { id = "AURA_BALL", name = "AURA BALL", price = 0, shelf = "craft",
+      tactical = "AURA", desc = "Better odds on\nwild POKeMON.",
+      body = { 112, 104, 176 }, accent = { 200, 192, 232 } },
+    { id = "AURA_BALL_OC", name = "AURA BALL+", price = 0, shelf = "craft",
+      tactical = "AURA", overclock = true, desc = "Better odds on\nwild POKeMON.",
+      body = { 112, 104, 176 }, accent = { 200, 192, 232 } },
+  }
+  -- TODO/CONFIRM base and rank step. Rank zero includes no Journey.
+  local MISFIRE_RISK = { base = 20, perRank = 2 }
+  local MISFIRE = {
+    { weight = 35, effect = "confetti" },
+    { weight = 25, effect = "smoke" },
+    { weight = 20, effect = "static" },
+    { weight = 20, effect = "brush" },
   }
   local ROUND2_BY_ID = {}
   for _, row in ipairs(ROUND2) do ROUND2_BY_ID[row.id] = row end
@@ -1865,7 +1916,34 @@ return function(mod)
 
     -- Returns the multiplier for a ROUND 2 ball (1 when its condition is
     -- not met).  Pure: no state is changed here.
-    local function round2Mult(ball, o, targetDef)
+    local function round2Mult(ball, o, targetDef, season, lullBonus)
+      local row = ROUND2_BY_ID[ball]
+      local kind = row and row.tactical
+      if kind == "SLAG" or kind == "FLASH" then
+        local match
+        if kind == "SLAG" then
+          -- TODO/CONFIRM the high-Defense cutoff. Rock and Steel are specified.
+          match = hasType(targetDef, "ROCK") or hasType(targetDef, "STEEL")
+        else
+          local speed = targetDef and targetDef.baseStats and targetDef.baseStats.speed
+          match = isRunner(o.species) or (type(speed) == "number" and speed >= FAST_THRESHOLD)
+        end
+        if not match then return 1 end
+        return row.overclock and 3.5 or 3
+      elseif kind == "LULL" then
+        return math.min(row.overclock and 4.5 or 4, 1 + (lullBonus or 0))
+      elseif kind == "FROST" or kind == "EMBER" then
+        if kind == "FROST" and hasAnyType(targetDef, { "ICE", "WATER" }) then
+          return season == "winter" and 3.5 or 3
+        elseif kind == "EMBER" and hasAnyType(targetDef, { "FIRE", "GRASS" }) then
+          return season == "summer" and 3.5 or 3
+        end
+        return 1
+      elseif kind == "BOUNCE" then
+        return row.overclock and 1.6 or 1.3
+      elseif kind == "AURA" then
+        return 1.5
+      end
       if ball == "FEATHER_BALL" then
         return isFlierOrFast(targetDef) and 2 or 1
       elseif ball == "WING_BALL" then
@@ -1932,8 +2010,106 @@ return function(mod)
     --------------------------------------------------------------------
     local throwNotes = nil
     -- Set by a missed BOOMERANG BALL, paid after the throw is spent.
-    local boomerangOwed = false
+    local refundOwed
     local chaseHold = setmetatable({}, { __mode = "k" })
+
+    -- A ticket identifies the exact throw that reached our catch hook. A guard
+    -- that resolved a throw upstream still emits ball_thrown, but has no ticket.
+    local hunts = setmetatable({}, { __mode = "k" })
+    local function currentSeason()
+      for _, id in ipairs({ "seasons", "seasonprobe" }) do
+        local h = mod.find(id)
+        local read = h and h.exports and h.exports.season
+        if type(read) == "function" then
+          local ok, value = pcall(read)
+          if ok then return value end
+        end
+      end
+    end
+
+    local function misfire(random)
+      local h = mod.find("trainer_journey")
+      local api = h and h.exports and h.exports.trainer_journey
+      local rank = 0
+      if api and type(api.getProfession) == "function" then
+        local ok, row = pcall(api.getProfession, "ballmaker")
+        if ok and type(row) == "table" and type(row.rank) == "number" then
+          rank = math.max(0, math.min(4, row.rank))
+        end
+      end
+      if random(100) >= MISFIRE_RISK.base - rank * MISFIRE_RISK.perRank then return end
+      local roll = random(100)
+      for _, row in ipairs(MISFIRE) do
+        if roll < row.weight then return row.effect end
+        roll = roll - row.weight
+      end
+    end
+
+    -- Battle.turn_ended follows the enemy's response to the throw. The next
+    -- completed turn expires the benefit even if the player picked a move.
+    mod.hooks:wrap("battle.run", function(next_, ctx)
+      local hunt = ctx and hunts[ctx.battle]
+      if hunt and hunt.escape == "ready" then
+        hunt.escape = nil
+        return true
+      end
+      return next_(ctx)
+    end, -1000) -- let ordinary and story refusal hooks resolve first
+
+    local function chip(mon, percent, side, line, notes)
+      local maxHp = mon.maxHp or (mon.stats and mon.stats.hp)
+      if not maxHp or mon.hp <= 1 then return end
+      mon.hp = math.max(1, mon.hp - math.max(1, math.floor(maxHp * percent / 100)))
+      notes[#notes + 1] = { kind = "damage", side = side, hp = mon.hp, text = line }
+    end
+
+    local function tacticalMiss(row, battle, foe, hunt, effect, notes)
+      local kind, oc = row.tactical, row.overclock
+      if effect == "confetti" then
+        notes[1] = { kind = "message", side = "player", moveAnim = "KB_CONFETTI",
+          text = "The shell popped\ninto bright dust!" }
+        -- Keep native Mist/cap feedback. On success replace only the stage
+        -- event this call just emitted with the packet's second page.
+        local before = #battle.events
+        if battle:changeStageAgainstMist(battle.player, foe, "accuracy", -1)
+            and #battle.events == before + 1 and battle.events[before + 1].kind == "stage" then
+          local ev = table.remove(battle.events)
+          ev.text = "Wild foe blinks!\nAccuracy fell!"
+          notes[2] = ev
+        end
+      elseif effect == "smoke" then
+        hunt.escape = "armed"
+        notes[1] = { kind = "message", side = "player", moveAnim = "SMOKESCREEN",
+          text = "Smoke pours out!\nA chance to run!" }
+      elseif effect == "static" then
+        notes[1] = { kind = "message", side = "enemy", moveAnim = "THUNDERSHOCK",
+          text = "Static kickback!" }
+        chip(battle.player, 5, "player", nil, notes)
+      elseif effect == "brush" then
+        notes[1] = { kind = "message", text = "The ball bounced\ninto tall grass!" }
+        notes[2] = { kind = "message", text = "A loose BERRY\nrolled out!" }
+        -- Pay from the quiet overworld, including after a later reload if
+        -- both inventories were full. The throw itself never gives an item.
+        mod.save:set("tacticalBrushOwed", (mod.save:get("tacticalBrushOwed") or 0) + 1)
+      elseif kind == "SLAG" then
+        battle:changeStageAgainstMist(battle.player, foe, "defense", oc and -2 or -1)
+        if oc then battle:changeStage(foe, "attack", 1) end
+      elseif kind == "FLASH" then
+        battle:changeStageAgainstMist(battle.player, foe, "accuracy", oc and -2 or -1)
+        hunt.escape = "armed"
+        notes[1] = { kind = "message", text = "A chance to run!" }
+      elseif kind == "LULL" then
+        local bonus = hunt.lull or 0
+        local raised = math.min(oc and 3.5 or 3, bonus + (oc and 0.75 or 0.5))
+        hunt.lull = math.max(bonus, raised)
+        notes[1] = { kind = "message", text = "Mist fills the air" }
+      elseif kind == "FROST" or kind == "EMBER" then
+        chip(foe, oc and 15 or 10, "enemy", "The shell chipped\nthe wild foe!", notes)
+      elseif kind == "BOUNCE" and battle.random(100) < (oc and 75 or 60) then
+        refundOwed = row.id
+      end
+    end
+
 
     local function itemName(data, id)
       local d = data and data.items and data.items[id]
@@ -1949,14 +2125,21 @@ return function(mod)
       local data = game and game.data
       local notes = {}
 
-      if ball == "BOOMERANG_BALL" then
+      local row = ROUND2_BY_ID[ball]
+      if row.tactical then
+        local hunt = battle and hunts[battle]
+        if not (hunt and battle.wild and hunt.ball == ball and hunt.foe == foe) then return end
+        local effect = hunt.effect
+        hunt.ball, hunt.foe, hunt.effect = nil, nil, nil
+        tacticalMiss(row, battle, foe, hunt, effect, notes)
+      elseif ball == "BOOMERANG_BALL" then
         -- 0.9.3: the refund is OWED here and paid in the
         -- useItem wrap below, AFTER vanilla useItem has spent the thrown
         -- one.  battle.ball_thrown fires inside Catching.attempt, before
         -- BattleState:useItem's consumeItem, so refunding here meant a
         -- stack of 99 sent the ball to the PC -- or, with the PC full too,
         -- lost it.  Paid after the spend, the slot it left is always free.
-        boomerangOwed = true
+        refundOwed = ball
 
       elseif ball == "SNEAK_BALL" and type(foe) == "table" then
         local held = foe.item
@@ -1997,7 +2180,12 @@ return function(mod)
     end
 
     mod.events:on("battle.ball_thrown", function(p)
-      if not (p and ROUND2_BY_ID[p.ball]) or p.caught then return end
+      if not (p and ROUND2_BY_ID[p.ball]) then return end
+      if p.caught then
+        local hunt = p.battle and hunts[p.battle]
+        if hunt then hunt.ball, hunt.foe, hunt.effect = nil, nil, nil end
+        return
+      end
       local ok, err = pcall(afterMiss, p)
       if not ok then
         Runtime.reportError("kanto_balls", "THROW " .. tostring(err))
@@ -2008,9 +2196,13 @@ return function(mod)
     -- enemy's half, where tryEnemyFlee ran (or was skipped by a faint).
     mod.events:on("battle.turn_ended", function(p)
       if p and p.battle then chaseHold[p.battle] = nil end
+      local hunt = p and hunts[p.battle]
+      if hunt then hunt.escape = hunt.escape == "armed" and "ready" or nil end
     end)
     mod.events:on("battle.ended", function(p)
       if p and p.battle then chaseHold[p.battle] = nil end
+      local b = p and p.battle
+      if type(b) == "table" then hunts[b.battle or b] = nil end
     end)
 
     -- Stash-originals under our own key on each module.
@@ -2043,19 +2235,34 @@ return function(mod)
       end
 
       local Screen2 = require("src.ui.gen2.BattleState")
+      -- Route only our queued dust cue to Seals' registered Gen 2 POP script.
+      -- startAnim checks script availability and the player's animation option.
+      Screen2._kbDustOriginals = Screen2._kbDustOriginals or { animForMove = Screen2.animForMove }
+      local vanillaAnim = Screen2._kbDustOriginals.animForMove
+      Screen2.animForMove = function(self, move, side, ...)
+        if move == "KB_CONFETTI" then
+          return self:startAnim("pokeball_seals_POP", { turn = self:turnFor(side), isMove = true })
+        end
+        return vanillaAnim(self, move, side, ...)
+      end
+
       Screen2._kbRound2Originals = Screen2._kbRound2Originals
         or { useItem = Screen2.useItem }
       local vanillaUseItem = Screen2._kbRound2Originals.useItem
       Screen2.useItem = function(self, itemId, ...)
         throwNotes = nil
-        boomerangOwed = false
+        refundOwed = nil
+        local row = ROUND2_BY_ID[itemId]
+        local inv = self.save and self.save.inventory
+        local before = row and row.tactical == "BOUNCE" and inv and (inv[itemId] or 0)
         local a, b = vanillaUseItem(self, itemId, ...)
         local notes = throwNotes
         throwNotes = nil
-        if boomerangOwed then
-          boomerangOwed = false
+        if refundOwed == itemId and (itemId == "BOOMERANG_BALL"
+            or (before and before > 0 and (inv[itemId] or 0) == before - 1)) then
+          refundOwed = nil
           suppressPurchaseTracking = true
-          local ok, where = pcall(Overflow.give, mod, "BOOMERANG_BALL", 1)
+          local ok, where = pcall(Overflow.give, mod, itemId, 1)
           suppressPurchaseTracking = false
           local line
           if ok and where == "bag" then
@@ -2232,6 +2439,34 @@ return function(mod)
         boostFlat(o, KECLEON_MULT)
 
       elseif ROUND2_BY_ID[ball] then
+        local row = ROUND2_BY_ID[ball]
+        if row.tactical then
+          local b = o.battle
+          if not (type(b) == "table" and b.wild == true and type(mon) == "table" and mon == b.enemy) then
+            return next_(ball, mon, def, o)
+          end
+          local hunt = hunts[b] or {}
+          hunts[b] = hunt
+          hunt.ball, hunt.foe, hunt.effect = nil, nil, nil
+          if row.overclock and type(o.random) == "function" then
+            local effect = misfire(o.random)
+            if effect then
+              hunt.ball, hunt.foe, hunt.effect = ball, mon, effect
+              return false, 0
+            end
+          end
+          local season
+          if row.tactical == "FROST" or row.tactical == "EMBER" then season = currentSeason() end
+          local mult = round2Mult(ball, o, o.def or def, season, hunt.lull)
+          if mult ~= 1 then boostFlat(o, mult) end
+          local caught, rate = next_(ball, mon, def, o)
+          -- Vanilla misses have a positive rate. A downstream story veto
+          -- (false, 0) must not look like a breakout of this shell.
+          if caught == false and type(rate) == "number" and rate > 0 then
+            hunt.ball, hunt.foe = ball, mon
+          end
+          return caught, rate
+        end
         local mult = round2Mult(ball, o, o.def or def)
         if mult ~= 1 then boostFlat(o, mult) end
       end
@@ -4143,6 +4378,24 @@ return function(mod)
     Game2._kbOriginals = Game2._kbOriginals or { update = Game2.update }
     local vanillaGameUpdate = Game2._kbOriginals.update
 
+    -- Once per return to a quiet world. When both stores refuse, the saved
+    -- debt survives and closing the PACK or PC opens a new opportunity.
+    local brushCheckedSave
+    local function payBrushDrops()
+      local owed = mod.save:get("tacticalBrushOwed") or 0
+      local toPc = false
+      while owed > 0 do
+        suppressPurchaseTracking = true
+        local ok, where = pcall(Overflow.give, mod, "BERRY", 1)
+        suppressPurchaseTracking = false
+        if not ok or not where then break end
+        owed = owed - 1
+        mod.save:set("tacticalBrushOwed", owed)
+        toPc = toPc or where == "pc"
+      end
+      if toPc then mod.world:queueScript({ { "text", Overflow.LINE } }) end
+    end
+
     Game2.update = function(self, dt)
       vanillaGameUpdate(self, dt)
 
@@ -4178,6 +4431,12 @@ return function(mod)
         and crystalStack and crystalStack.top and crystalStack:top() == nil
       if crystalQuiet and pushPendingCrystal(self) then return end
       if crystalQuiet and giveEarlyCase(self) then return end
+      if not crystalQuiet then
+        brushCheckedSave = nil
+      elseif brushCheckedSave ~= self.save then
+        brushCheckedSave = self.save
+        payBrushDrops()
+      end
 
       if not pendingCase then return end
       pendingCase = false
