@@ -387,8 +387,10 @@ return function(mod)
       tactical = "AURA", overclock = true, desc = "Better odds on\nwild POKeMON.",
       body = { 112, 104, 176 }, accent = { 200, 192, 232 } },
   }
-  -- TODO/CONFIRM base and rank step. Rank zero includes no Journey.
+  -- 20%, down to 12% (2026-12-03).
+  -- Rank zero includes no Journey.
   local MISFIRE_RISK = { base = 20, perRank = 2 }
+  local SLAG_DEF_MIN = 100 -- same answer: "base Defense 100+"
   local MISFIRE = {
     { weight = 35, effect = "confetti" },
     { weight = 25, effect = "smoke" },
@@ -1922,8 +1924,11 @@ return function(mod)
       if kind == "SLAG" or kind == "FLASH" then
         local match
         if kind == "SLAG" then
-          -- TODO/CONFIRM the high-Defense cutoff. Rock and Steel are specified.
+          -- Rock/Steel,
+          -- or base Defense 100+ (2026-12-03).
+          local defense = targetDef and targetDef.baseStats and targetDef.baseStats.defense
           match = hasType(targetDef, "ROCK") or hasType(targetDef, "STEEL")
+            or (type(defense) == "number" and defense >= SLAG_DEF_MIN)
         else
           local speed = targetDef and targetDef.baseStats and targetDef.baseStats.speed
           match = isRunner(o.species) or (type(speed) == "number" and speed >= FAST_THRESHOLD)
@@ -2102,7 +2107,7 @@ return function(mod)
         local bonus = hunt.lull or 0
         local raised = math.min(oc and 3.5 or 3, bonus + (oc and 0.75 or 0.5))
         hunt.lull = math.max(bonus, raised)
-        notes[1] = { kind = "message", text = "Mist fills the air" }
+        notes[1] = { kind = "message", text = "Mist fills the air!" }
       elseif kind == "FROST" or kind == "EMBER" then
         chip(foe, oc and 15 or 10, "enemy", "The shell chipped\nthe wild foe!", notes)
       elseif kind == "BOUNCE" and battle.random(100) < (oc and 75 or 60) then

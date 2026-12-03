@@ -3242,6 +3242,11 @@ do
         local m = suffix == "_BALL" and 3 or 3.5
         check(pure("SLAG" .. suffix, {}, { types = { "ROCK" } }) == m, "SLAG rock")
         check(pure("SLAG" .. suffix, {}, {}) == 1, "SLAG neutral")
+        -- Rock/Steel, or base Defense 100+ (2026-12-03).
+        check(pure("SLAG" .. suffix, {}, { types = { "NORMAL" }, baseStats = { defense = 100 } }) == m,
+          "SLAG base Defense 100 counts")
+        check(pure("SLAG" .. suffix, {}, { types = { "NORMAL" }, baseStats = { defense = 99 } }) == 1,
+          "SLAG base Defense 99 does not")
         check(pure("FLASH" .. suffix, { species = "ABRA" }, {}) == m, "FLASH runner")
         check(pure("FLASH" .. suffix, {}, { types = { "FLYING" }, baseStats = { speed = 99 } }) == 1,
           "FLASH slow non-runner")
