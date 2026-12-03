@@ -2955,7 +2955,15 @@ do
       check(#rec.queued == 0, label .. " mode OFF queued a line")
       check(type(newFn) == "function" and rowIds(newFn, game) == TODAY,
         label .. " mode OFF rows differ from today's: " .. (newFn and rowIds(newFn, game) or "?"))
-      check(profReg == nil and profPoints == 0, label .. " mode OFF touched the BALLMAKER profession")
+      -- 0.9.17 ("Run BALLMAKER for every player"): with Journey present the
+      -- profession registers with the mode off too; no craft, no points.
+      if mods == found then
+        check(profReg and profReg.name == "BALLMAKER", label .. " mode OFF did not register BALLMAKER")
+      else
+        check(profReg == nil, label .. " BALLMAKER registered with no Trainer Journey")
+      end
+      check(profPoints == 0, label .. " mode OFF earned points with no craft")
+      profReg = nil
     end
   end
 
@@ -3015,8 +3023,9 @@ do
     check(profPoints == 1, label .. " repeats earned profession XP (" .. profPoints .. ")")
     check(profReg and profReg.name == "BALLMAKER" and profReg.owner == "kanto_balls"
         and profReg.thresholds[2] == 3 and profReg.thresholds[3] == 5
+        and profReg.thresholds[4] == 10
         and profReg.rankNames[1] == "APPRENTICE" and profReg.rankNames[2] == "JOURNEYMAN"
-        and profReg.rankNames[3] == "BALLWRIGHT",
+        and profReg.rankNames[3] == "BALLWRIGHT" and profReg.rankNames[4] == "MASTER BALL-SMITH",
       label .. " BALLMAKER not registered as approved")
     make("HEAL_BALL")
     check(not rowIds(newFn, game):find("HEAVY_BALL"), label .. " 2 kinds opened HEAVY")
@@ -3101,6 +3110,30 @@ do
     enterMap(rec4, game4, "PLAYERS_HOUSE_2F")
     check(game4.save.inventory.BALL_CASE == nil, label .. " an erroring flag read as ON")
     check(newFn4 and rowIds(newFn4, game4) == TODAY, label .. " an erroring flag changed the rows")
+  end
+
+  -- I. 0.9.17 ("Run BALLMAKER for every player"): with the
+  -- mode OFF a first craft earns a BALLMAKER point, a repeat does not, and
+  -- the case keeps today's full rows (the unlock ladder stays mode-only).
+  modeOn, career = false, nil
+  profReg, profTags, profPoints = nil, {}, 0
+  local rec5, game5, newFn5 = boot(found)
+  if rec5 and newFn5 then
+    check(rowIds(newFn5, game5) == TODAY, label .. " mode OFF rows changed in 0.9.17")
+    local inv5 = game5.save.inventory
+    inv5.WHT_APRICORN, inv5.YLW_APRICORN = 2, 2
+    local s5 = newFn5(game5)
+    local function make5(id)
+      for _, r in ipairs(s5:rows()) do
+        if r.recipe and r.recipe.id == id then s5:make(r.recipe) return true end
+      end
+      return false
+    end
+    check(make5("DRIFT_BALL"), label .. " mode OFF DRIFT row missing")
+    check(profPoints == 1, label .. " mode OFF first craft earned " .. profPoints .. " points, want 1")
+    make5("DRIFT_BALL")
+    check(profPoints == 1, label .. " mode OFF repeat craft earned a point")
+    check((inv5.DRIFT_BALL or 0) == 2, label .. " mode OFF crafts lost a ball")
   end
 end
 

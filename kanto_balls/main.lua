@@ -78,7 +78,7 @@
 -- versioning with shop_events.)
 
 return function(mod)
-  local VERSION = "0.9.16"
+  local VERSION = "0.9.17"
   -- 0.9.1: 0.9.0 with two comments reworded for modkit's MK301 lint;
   -- 0.9.0 was pushed but never built.
   -- 0.9.0: ROUND 2, the first batch of the approved new balls
@@ -3429,11 +3429,15 @@ return function(mod)
   local SMITH_HEAD_START = { FRIEND_BALL = true, DRIFT_BALL = true }
   local FIRST_CRAFTS_KEY = "lwlFirstCrafts"
   -- BALLMAKER (ranks and summary as shown, 2026-12-02).
+  -- 0.9.17 (2026-12-03): BALLMAKER gets a
+  -- 4th rank, MASTER BALL-SMITH, at 10 points.  Journey
+  -- ranks from points against these thresholds at read time, so a save that
+  -- already has points just gains the new top rank.
   local PROFESSION = {
     id = "ballmaker", name = "BALLMAKER", owner = "kanto_balls",
     summary = "TURNS FRUIT INTO BALLS.",
-    thresholds = { 1, 3, 5 },
-    rankNames = { "APPRENTICE", "JOURNEYMAN", "BALLWRIGHT" },
+    thresholds = { 1, 3, 5, 10 },
+    rankNames = { "APPRENTICE", "JOURNEYMAN", "BALLWRIGHT", "MASTER BALL-SMITH" },
   }
   -- Trainer Journey's career, read ungated ( proposes
   -- getCareer(); until Journey ships it, nobody gets the head start).
@@ -3475,9 +3479,14 @@ return function(mod)
   end
   -- One point per kind, tagged per kind, so a repeat or a second call can
   -- never count twice.  Called after a first craft and on game.ready, so a
-  -- save made while Journey was off catches up.  Only while the mode is on.
+  -- save made while Journey was off catches up.
+  -- 0.9.17 (2026-12-03): BALLMAKER runs
+  -- for every player: no longer mode-only.  0.9.16 recorded
+  -- first crafts with the mode off too (recordFirstCraft is unconditional),
+  -- so a mode-off save gets its points on its next load.  The UNLOCK ladder
+  -- (EARLY_NEED) stays a Living with the Land rule -- recipeUnlocked below.
   local function syncBallmaker()
-    if not lwlOn() or not registerBallmaker() then return end
+    if not registerBallmaker() then return end
     local api = journeyApi()
     if type(api.awardProfessionOnce) ~= "function" then return end
     for id, made in pairs(firstCrafts()) do

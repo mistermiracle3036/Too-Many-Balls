@@ -10,6 +10,23 @@ zips on one release is what broke the in-launcher updater, because the
 engine caches release assets per REPO and could not tell them apart. Shop
 Events was folded in; there is one mod and one zip now.
 
+## 0.9.17
+
+**Updating from 0.8.8?** Sixteen new balls on Gold, Silver and Crystal (DARK
+BALL, the five Hisuian balls made in the BALL CASE, and SNEAK, FISHING, BOOST,
+BOOMRANGBALL, BOMBOMB, CHASE, STONE, MAGMA, AQUA and PLASMA BALL; see 0.9.1),
+menus that look like the game's own, a no-limit item PC, safer free-ball and
+Rocket drops, and TMC Extras' Living with the Land support (0.9.16 below).
+
+**New in 0.9.17: BALLMAKER for everyone.** Ball-making is a Trainer Journey
+profession for every player now, not only in Living with the Land: the first
+time you make each kind of Ball you earn a point, and Balls you made before
+this update count the next time you load your game. There is a new top rank,
+**MASTER BALL-SMITH**, at 10 different kinds. Your BALLMAKER rank also raises
+your chance of a Golden Apricorn in Apricorn Farm 0.5.0's orchard. With the
+mode off, every recipe stays open exactly as before; the step-by-step recipe
+unlocks are still a Living with the Land rule.
+
 ## 0.9.16
 
 **Updating from 0.8.8?** Sixteen new balls on Gold, Silver and Crystal:
