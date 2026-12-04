@@ -2948,7 +2948,7 @@ do
     -- The tactical rows whose inputs exist in this harness's item data (the
     -- others need HARD STONE, STARDUST, HEAL POWDER or Apricorn Farm's
     -- FRS/EMB APRICORN and stay hidden; section J covers them).
-    .. ",LULL_BALL,LULL_BALL_OC,BOUNCE_BALL,BOUNCE_BALL_OC"
+    .. ",LULL_BALL,LULL_BALL_OC"
 
   -- A. Mode off (TMC Extras absent, then present and OFF): no gift, and the
   -- case lists exactly today's rows.
@@ -3153,10 +3153,16 @@ do
       game6.data.items[id] = { id = id, name = (id:gsub("_", " ")) }
     end
     local want = "SLAG_BALL,SLAG_BALL_OC,FLASH_BALL,FLASH_BALL_OC,LULL_BALL,LULL_BALL_OC,"
-      .. "FROST_BALL,FROST_BALL_OC,EMBER_BALL,EMBER_BALL_OC,BOUNCE_BALL,BOUNCE_BALL_OC,"
+      .. "FROST_BALL,FROST_BALL_OC,EMBER_BALL,EMBER_BALL_OC,"
       .. "AURA_BALL,AURA_BALL_OC"
     local ids = rowIds(newFn6, game6)
     check(ids:sub(-#want) == want, label .. " tactical rows: " .. ids)
+    -- BOUNCE stays out until its blueprint unlock exists in the save.
+    check(not ids:find("BOUNCE", 1, true), label .. " BOUNCE shows without its blueprint")
+    game6.save.recipeUnlocks = { ["kanto_balls:bounce_blueprint"] = true }
+    local withBp = rowIds(newFn6, game6)
+    check(withBp:find("EMBER_BALL_OC,BOUNCE_BALL,BOUNCE_BALL_OC,AURA_BALL", 1, true),
+      label .. " BOUNCE with its blueprint: " .. withBp)
     local s6 = newFn6(game6)
     local byId = {}
     for _, r in ipairs(s6:rows()) do if r.recipe then byId[r.recipe.id] = r.recipe end end
@@ -3198,6 +3204,17 @@ do
       and (inv6.HARD_STONE or 0) == 0, label .. " SLAG BALL+ craft")
     game6.data.items.FRS_APRICORN = nil
     check(not rowIds(newFn6, game6):find("FROST_BALL", 1, true), label .. " FROST rows show without FRS APRICORN")
+    -- Swapping an ingredient: an id put at the front of a slot takes over
+    -- once it is an item, and the stand-in answers until then.
+    local slag = byId.SLAG_BALL
+    slag.slots[2] = { 1, "KB_TEST_ORE", "HARD_STONE" }
+    newFn6(game6):rows()
+    check(slag.inputs.HARD_STONE == 1 and not slag.inputs.KB_TEST_ORE, label .. " stand-in answers first")
+    game6.data.items.KB_TEST_ORE = { id = "KB_TEST_ORE", name = "TEST ORE" }
+    newFn6(game6):rows()
+    check(slag.inputs.KB_TEST_ORE == 1 and not slag.inputs.HARD_STONE, label .. " new ore takes over")
+    slag.slots[2] = { 1, "HARD_STONE" }
+    game6.data.items.KB_TEST_ORE = nil
   end
 end
 

@@ -10,17 +10,17 @@ zips on one release is what broke the in-launcher updater, because the
 engine caches release assets per REPO and could not tell them apart. Shop
 Events was folded in; there is one mod and one zip now.
 
-## 0.9.18
+## 0.9.19
 
 **Updating from 0.8.8?** Sixteen new balls on Gold, Silver and Crystal: DARK
 BALL, the five Hisuian balls, SNEAK, FISHING, BOOST, BOOMRANGBALL, BOMBOMB,
-CHASE, STONE, MAGMA, AQUA and PLASMA BALL (see 0.9.1), plus seven tactical
-Balls you make yourself, each with a "+" version (below). Also since 0.8.8: menus that look like the
-game's own, a no-limit item PC, safer free-ball and Rocket drops, TMC Extras'
-Living with the Land support (0.9.16), and the BALLMAKER profession for every
-player (0.9.17).
+CHASE, STONE, MAGMA, AQUA and PLASMA BALL (see 0.9.1), plus six tactical
+Balls you make yourself, each with a "+" version (below). Also since 0.8.8:
+menus that look like the game's own, a no-limit item PC, safer free-ball and
+Rocket drops, TMC Extras' Living with the Land support (0.9.16), and the
+BALLMAKER profession for every player (0.9.17).
 
-**New in 0.9.18: tactical Balls and CASING SCRAP.** Seven new Balls, made in
+**New in 0.9.19: tactical Balls and CASING SCRAP.** Six new Balls, made in
 the BALL CASE, for wild Pokemon only. Each one does something even when the
 Pokemon breaks free:
 
@@ -33,9 +33,11 @@ Pokemon breaks free:
 - **FROST BALL** and **EMBER BALL**: good on Ice/Water and Fire/Grass
   (better still in winter and summer with Johto Seasons); a breakout chips
   the foe, never below 1 HP. Made from Apricorn Farm's FRS and EMB APRICORN.
-- **BOUNCE BALL**: slightly better odds, and it may bounce back into your
-  Bag after a breakout.
 - **AURA BALL**: better odds on wild Pokemon.
+
+A seventh, BOUNCE BALL, arrives later with the blueprint that teaches it.
+Some recipes use the game's own items for now (HARD STONE, STARDUST, HEAL
+POWDER); they will change to herbs and ore from other mods as those arrive.
 
 Every Ball also comes as a **"+" version**: stronger, but a "+" throw
 sometimes misfires in a harmless, silly way. Your BALLMAKER rank makes
@@ -44,6 +46,11 @@ misfires rarer.
 **CASING SCRAP** is the new ingredient. A Ball that breaks free in a wild
 battle sometimes leaves one behind, more often as your BALLMAKER rank rises.
 You get it after the battle, in your Bag or, if that is full, your PC.
+
+## 0.9.18
+
+A test build of the above, never released. 0.9.19 replaces it, without
+BOUNCE BALL's recipe.
 
 ## 0.9.17
 

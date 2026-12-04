@@ -78,7 +78,7 @@
 -- versioning with shop_events.)
 
 return function(mod)
-  local VERSION = "0.9.18"
+  local VERSION = "0.9.19"
   -- 0.9.1: 0.9.0 with two comments reworded for modkit's MK301 lint;
   -- 0.9.0 was pushed but never built.
   -- 0.9.0: ROUND 2, the first batch of the approved new balls
@@ -3632,34 +3632,69 @@ return function(mod)
   end
 
   -- The tactical Balls, each followed by its "+" (overclocked) load: the
-  -- same recipe plus one more CASING SCRAP. `needsInputs` hides a row while
-  -- any input is not an item in this game (FRS/EMB APRICORN belong to
-  -- Apricorn Farm). Outside Living with the Land they are open from the
-  -- start; inside it they wait for Kurt like every non-early row.
+  -- same recipe plus one more CASING SCRAP. Outside Living with the Land they
+  -- are open from the start; inside it they wait for Kurt like every
+  -- non-early row.
+  --
+  -- INGREDIENTS ARE SLOTS, so they swap as other mods' items arrive. Each slot
+  -- is { count, id, id, ... }: the FIRST id that is an item in the running
+  -- game is the one the recipe asks for, read live every time the case looks
+  -- (resolveSlots). The design wants a herb from The Table for LULL and AURA
+  -- and ore from Johto Mining for SLAG; none is an item yet, so the game's own
+  -- items stand in. When one exists, put its id at the FRONT of the slot and
+  -- it takes over on any save with that mod installed; without the mod the
+  -- stand-in still answers. A slot with no item in the game hides the row
+  -- (FRS/EMB APRICORN belong to Apricorn Farm).
+  local BOUNCE_BLUEPRINT = "kanto_balls:bounce_blueprint"
   if GEN2 then
     local TACTICAL_RECIPES = {
-      { "SLAG_BALL",   "SLAG BALL",   { BLK_APRICORN = 1, HARD_STONE = 1 } },
-      { "FLASH_BALL",  "FLASH BALL",  { YLW_APRICORN = 1, STARDUST = 1 } },
-      { "LULL_BALL",   "LULL BALL",   { PNK_APRICORN = 1, GRN_APRICORN = 1 } },
-      { "FROST_BALL",  "FROST BALL",  { FRS_APRICORN = 1 } },
-      { "EMBER_BALL",  "EMBER BALL",  { EMB_APRICORN = 1 }, "Made an" },
-      { "BOUNCE_BALL", "BOUNCE BALL", { WHT_APRICORN = 1 } },
-      { "AURA_BALL",   "AURA BALL",   { WHT_APRICORN = 1, HEAL_POWDER = 1 }, "Made an", 0 },
+      { id = "SLAG_BALL", label = "SLAG BALL",
+        slots = { { 1, "BLK_APRICORN" }, { 1, "HARD_STONE" } } },           -- ore: stand-in
+      { id = "FLASH_BALL", label = "FLASH BALL",
+        slots = { { 1, "YLW_APRICORN" }, { 1, "STARDUST" } } },
+      { id = "LULL_BALL", label = "LULL BALL",
+        slots = { { 1, "PNK_APRICORN" }, { 1, "GRN_APRICORN" } } },         -- herb: stand-in
+      { id = "FROST_BALL", label = "FROST BALL", slots = { { 1, "FRS_APRICORN" } } },
+      { id = "EMBER_BALL", label = "EMBER BALL", article = "Made an",
+        slots = { { 1, "EMB_APRICORN" } } },
+      -- Left out until Ball Guy's blueprint exists: hidden behind a recipe
+      -- unlock nothing grants yet (save.recipeUnlocks contract, learnedOk).
+      { id = "BOUNCE_BALL", label = "BOUNCE BALL", learned = BOUNCE_BLUEPRINT,
+        slots = { { 1, "WHT_APRICORN" } } },
+      { id = "AURA_BALL", label = "AURA BALL", article = "Made an", scrap = 0,
+        slots = { { 1, "WHT_APRICORN" }, { 1, "HEAL_POWDER" } } },           -- herb: stand-in
     }
     for _, t in ipairs(TACTICAL_RECIPES) do
-      local id, label, base, article, scrap = t[1], t[2], t[3], t[4] or "Made a", t[5] or 1
       for _, oc in ipairs({ false, true }) do
-        local inputs = {}
-        for k, v in pairs(base) do inputs[k] = v end
-        local n = scrap + (oc and 1 or 0)
-        if n > 0 then inputs[SCRAP_ID] = n end
-        local outId, outLabel = oc and (id .. "_OC") or id, oc and (label .. "+") or label
+        local slots = {}
+        for _, s in ipairs(t.slots) do slots[#slots + 1] = s end
+        local n = (t.scrap or 1) + (oc and 1 or 0)
+        if n > 0 then slots[#slots + 1] = { n, SCRAP_ID } end
+        local outId, outLabel = oc and (t.id .. "_OC") or t.id, oc and (t.label .. "+") or t.label
         RECIPES[#RECIPES + 1] = {
-          id = outId, label = outLabel, inputs = inputs, needsInputs = true,
-          made = { article, outLabel .. "!" },
+          id = outId, label = outLabel, slots = slots, inputs = {}, learned = t.learned,
+          made = { t.article or "Made a", outLabel .. "!" },
         }
       end
     end
+  end
+
+  -- Fill recipe.inputs from its slots against the running game's items.
+  -- Returns false when a slot has no item in this game.
+  local function resolveSlots(recipe)
+    local items = mod.game and mod.game.data and mod.game.data.items
+    if not (items and items[recipe.id]) then return false end
+    local inputs = {}
+    for _, slot in ipairs(recipe.slots) do
+      local pick
+      for i = 2, #slot do
+        if items[slot[i]] then pick = slot[i] break end
+      end
+      if not pick then return false end
+      inputs[pick] = (inputs[pick] or 0) + slot[1]
+    end
+    recipe.inputs = inputs
+    return true
   end
 
   -- The non-apricorn ingredients of a recipe (the ball a ladder step
@@ -3836,13 +3871,7 @@ return function(mod)
       local items = mod.game and mod.game.data and mod.game.data.items
       if not (items and items[recipe.id]) then return false end
     end
-    if recipe.needsInputs then
-      local items = mod.game and mod.game.data and mod.game.data.items
-      if not (items and items[recipe.id]) then return false end
-      for id in pairs(recipe.inputs) do
-        if not items[id] then return false end
-      end
-    end
+    if recipe.slots and not resolveSlots(recipe) then return false end
     if not learnedOk(save, recipe) then return false end
     if not on or mod.save:get("caseGiven") then return true end
     if recipe.cleanse then return true end
