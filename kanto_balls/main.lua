@@ -78,7 +78,7 @@
 -- versioning with shop_events.)
 
 return function(mod)
-  local VERSION = "0.9.17"
+  local VERSION = "0.9.18"
   -- 0.9.1: 0.9.0 with two comments reworded for modkit's MK301 lint;
   -- 0.9.0 was pushed but never built.
   -- 0.9.0: ROUND 2, the first batch of the approved new balls
@@ -390,6 +390,12 @@ return function(mod)
   -- 20%, down to 12% (2026-12-03).
   -- Rank zero includes no Journey.
   local MISFIRE_RISK = { base = 20, perRank = 2 }
+  -- CASING SCRAP: a cracked shell, the bench's own ingredient. A wild Ball
+  -- that breaks free may leave one; the chance rises with BALLMAKER rank
+  -- (index = rank + 1). Owed scrap is paid from the quiet overworld.
+  local SCRAP_ID = "CASING_SCRAP"
+  local SCRAP_OWED = "tacticalScrapOwed"
+  local SCRAP_CHANCE = { 35, 43, 50, 58, 65 }
   local SLAG_DEF_MIN = 100 -- same answer: "base Defense 100+"
   local MISFIRE = {
     { weight = 35, effect = "confetti" },
@@ -2032,16 +2038,22 @@ return function(mod)
       end
     end
 
-    local function misfire(random)
+    -- BALLMAKER rank 0..4, read live from Trainer Journey (ungated: no
+    -- Journey, or no rank yet, reads as 0). Never awards points.
+    local function ballmakerRank()
       local h = mod.find("trainer_journey")
       local api = h and h.exports and h.exports.trainer_journey
-      local rank = 0
       if api and type(api.getProfession) == "function" then
         local ok, row = pcall(api.getProfession, "ballmaker")
         if ok and type(row) == "table" and type(row.rank) == "number" then
-          rank = math.max(0, math.min(4, row.rank))
+          return math.max(0, math.min(4, row.rank))
         end
       end
+      return 0
+    end
+
+    local function misfire(random)
+      local rank = ballmakerRank()
       if random(100) >= MISFIRE_RISK.base - rank * MISFIRE_RISK.perRank then return end
       local roll = random(100)
       for _, row in ipairs(MISFIRE) do
@@ -2092,10 +2104,14 @@ return function(mod)
         chip(battle.player, 5, "player", nil, notes)
       elseif effect == "brush" then
         notes[1] = { kind = "message", text = "The ball bounced\ninto tall grass!" }
-        notes[2] = { kind = "message", text = "A loose BERRY\nrolled out!" }
+        -- A BERRY or a CASING SCRAP, even odds.
+        local scrap = battle.random(100) < 50
+        notes[2] = { kind = "message", text = scrap and "A CASING SCRAP\nrolled out!"
+          or "A loose BERRY\nrolled out!" }
         -- Pay from the quiet overworld, including after a later reload if
         -- both inventories were full. The throw itself never gives an item.
-        mod.save:set("tacticalBrushOwed", (mod.save:get("tacticalBrushOwed") or 0) + 1)
+        local key = scrap and SCRAP_OWED or "tacticalBrushOwed"
+        mod.save:set(key, (mod.save:get(key) or 0) + 1)
       elseif kind == "SLAG" then
         battle:changeStageAgainstMist(battle.player, foe, "defense", oc and -2 or -1)
         if oc then battle:changeStage(foe, "attack", 1) end
@@ -2184,16 +2200,41 @@ return function(mod)
       if #notes > 0 then throwNotes = notes end
     end
 
+    -- Any Ball that breaks free in a wild battle may leave a CASING SCRAP.
+    -- A vanilla breakout has a positive rate; a veto or a misfire (false, 0)
+    -- is not a breakout and leaves nothing. Runs after afterMiss so its line
+    -- follows the Ball's own.
+    local function salvage(p)
+      local battle = p.battle
+      if not (type(battle) == "table" and battle.wild == true) then return end
+      if not (type(p.rate) == "number" and p.rate > 0) then return end
+      if type(battle.random) ~= "function" then return end
+      local chance = SCRAP_CHANCE[ballmakerRank() + 1] or SCRAP_CHANCE[1]
+      if battle.random(100) >= chance then return end
+      mod.save:set(SCRAP_OWED, (mod.save:get(SCRAP_OWED) or 0) + 1)
+      throwNotes = throwNotes or {}
+      throwNotes[#throwNotes + 1] = { kind = "message",
+        text = "You picked up a\nCASING SCRAP!" }
+    end
+
     mod.events:on("battle.ball_thrown", function(p)
-      if not (p and ROUND2_BY_ID[p.ball]) then return end
-      if p.caught then
-        local hunt = p.battle and hunts[p.battle]
-        if hunt then hunt.ball, hunt.foe, hunt.effect = nil, nil, nil end
-        return
+      if not p then return end
+      if ROUND2_BY_ID[p.ball] then
+        if p.caught then
+          local hunt = p.battle and hunts[p.battle]
+          if hunt then hunt.ball, hunt.foe, hunt.effect = nil, nil, nil end
+          return
+        end
+        local ok, err = pcall(afterMiss, p)
+        if not ok then
+          Runtime.reportError("kanto_balls", "THROW " .. tostring(err))
+        end
       end
-      local ok, err = pcall(afterMiss, p)
-      if not ok then
-        Runtime.reportError("kanto_balls", "THROW " .. tostring(err))
+      if not p.caught then
+        local ok, err = pcall(salvage, p)
+        if not ok then
+          Runtime.reportError("kanto_balls", "SCRAP " .. tostring(err))
+        end
       end
     end)
 
@@ -3590,12 +3631,48 @@ return function(mod)
     }
   end
 
+  -- The tactical Balls, each followed by its "+" (overclocked) load: the
+  -- same recipe plus one more CASING SCRAP. `needsInputs` hides a row while
+  -- any input is not an item in this game (FRS/EMB APRICORN belong to
+  -- Apricorn Farm). Outside Living with the Land they are open from the
+  -- start; inside it they wait for Kurt like every non-early row.
+  if GEN2 then
+    local TACTICAL_RECIPES = {
+      { "SLAG_BALL",   "SLAG BALL",   { BLK_APRICORN = 1, HARD_STONE = 1 } },
+      { "FLASH_BALL",  "FLASH BALL",  { YLW_APRICORN = 1, STARDUST = 1 } },
+      { "LULL_BALL",   "LULL BALL",   { PNK_APRICORN = 1, GRN_APRICORN = 1 } },
+      { "FROST_BALL",  "FROST BALL",  { FRS_APRICORN = 1 } },
+      { "EMBER_BALL",  "EMBER BALL",  { EMB_APRICORN = 1 }, "Made an" },
+      { "BOUNCE_BALL", "BOUNCE BALL", { WHT_APRICORN = 1 } },
+      { "AURA_BALL",   "AURA BALL",   { WHT_APRICORN = 1, HEAL_POWDER = 1 }, "Made an", 0 },
+    }
+    for _, t in ipairs(TACTICAL_RECIPES) do
+      local id, label, base, article, scrap = t[1], t[2], t[3], t[4] or "Made a", t[5] or 1
+      for _, oc in ipairs({ false, true }) do
+        local inputs = {}
+        for k, v in pairs(base) do inputs[k] = v end
+        local n = scrap + (oc and 1 or 0)
+        if n > 0 then inputs[SCRAP_ID] = n end
+        local outId, outLabel = oc and (id .. "_OC") or id, oc and (label .. "+") or label
+        RECIPES[#RECIPES + 1] = {
+          id = outId, label = outLabel, inputs = inputs, needsInputs = true,
+          made = { article, outLabel .. "!" },
+        }
+      end
+    end
+  end
+
   -- The non-apricorn ingredients of a recipe (the ball a ladder step
   -- upgrades), sorted so the case draws them in a stable order.
+  -- Every input that is not one of the seven tree colours (those draw in the
+  -- case's two-column grid): a ladder Ball, CASING SCRAP, a hybrid Apricorn,
+  -- HARD STONE and the like. Used for the "You need a ..." line.
+  local TREE_COLOURS = { WHT_APRICORN = true, PNK_APRICORN = true, GRN_APRICORN = true,
+    RED_APRICORN = true, YLW_APRICORN = true, BLK_APRICORN = true, BLU_APRICORN = true }
   local function ballInputs(recipe)
     local out = {}
     for id, need in pairs((recipe and recipe.inputs) or {}) do
-      if not id:find("_APRICORN$") then
+      if not TREE_COLOURS[id] then
         out[#out + 1] = { id = id, need = need }
       end
     end
@@ -3758,6 +3835,13 @@ return function(mod)
     if recipe.needsItem then
       local items = mod.game and mod.game.data and mod.game.data.items
       if not (items and items[recipe.id]) then return false end
+    end
+    if recipe.needsInputs then
+      local items = mod.game and mod.game.data and mod.game.data.items
+      if not (items and items[recipe.id]) then return false end
+      for id in pairs(recipe.inputs) do
+        if not items[id] then return false end
+      end
     end
     if not learnedOk(save, recipe) then return false end
     if not on or mod.save:get("caseGiven") then return true end
@@ -3968,6 +4052,11 @@ return function(mod)
     mod.content.items:register(CASE_ID, {
       id = CASE_ID, name = "BALL CASE", price = 2000, tossable = false,
       description = "Mix APRICORNS into\nnew kinds of ball.",
+    })
+    -- CASING SCRAP: an ordinary ITEM-pocket ingredient, never on a shelf.
+    mod.content.items:register(SCRAP_ID, {
+      id = SCRAP_ID, name = "CASING SCRAP", price = 0, tossable = true,
+      description = "A cracked shell\nfor the BALL CASE.",
     })
 
     ------------------------------------------------------------------
@@ -4232,12 +4321,23 @@ return function(mod)
               have < need }
           end
         end
+        -- CASING SCRAP sits in the grid as "SCRAP n/m" (10 columns at most),
+        -- so a tactical recipe still fits rows 10-11 under the list.
+        local scrapNeed = recipe.inputs[SCRAP_ID]
+        if scrapNeed then
+          local have = held(self.save, SCRAP_ID)
+          needs[#needs + 1] = { "SCRAP " .. tostring(math.min(have, 99)) .. "/"
+            .. tostring(scrapNeed), have < scrapNeed }
+        end
         -- Two to a row; a four-apricorn ball (CRADLE) takes rows 10-11.
         -- 0.9.0: a ladder step's ball ingredient gets a whole row of its
         -- own ABOVE the apricorns ("FEATHER BALL 0/1" is 16 columns), so
         -- the apricorns still end on row 11.  With no ball ingredient this
         -- is exactly the old layout: 12 - ceil(n/2) == 11 - floor((n-1)/2).
-        local balls = ballInputs(recipe)
+        local balls = {}
+        for _, b in ipairs(ballInputs(recipe)) do
+          if b.id ~= SCRAP_ID then balls[#balls + 1] = b end
+        end
         local top = 12 - math.ceil(#needs / 2) - #balls
         for n, b in ipairs(balls) do
           local have = held(self.save, b.id)
@@ -4386,17 +4486,22 @@ return function(mod)
     -- Once per return to a quiet world. When both stores refuse, the saved
     -- debt survives and closing the PACK or PC opens a new opportunity.
     local brushCheckedSave
+    -- Brush Ricochet BERRIES and every CASING SCRAP picked up in battle.
+    local OWED_ITEMS = { { "tacticalBrushOwed", "BERRY" }, { SCRAP_OWED, SCRAP_ID } }
     local function payBrushDrops()
-      local owed = mod.save:get("tacticalBrushOwed") or 0
       local toPc = false
-      while owed > 0 do
-        suppressPurchaseTracking = true
-        local ok, where = pcall(Overflow.give, mod, "BERRY", 1)
-        suppressPurchaseTracking = false
-        if not ok or not where then break end
-        owed = owed - 1
-        mod.save:set("tacticalBrushOwed", owed)
-        toPc = toPc or where == "pc"
+      for _, pair in ipairs(OWED_ITEMS) do
+        local key, item = pair[1], pair[2]
+        local owed = mod.save:get(key) or 0
+        while owed > 0 do
+          suppressPurchaseTracking = true
+          local ok, where = pcall(Overflow.give, mod, item, 1)
+          suppressPurchaseTracking = false
+          if not ok or not where then break end
+          owed = owed - 1
+          mod.save:set(key, owed)
+          toPc = toPc or where == "pc"
+        end
       end
       if toPc then mod.world:queueScript({ { "text", Overflow.LINE } }) end
     end

@@ -524,7 +524,9 @@ for _, gen in ipairs({ 1, 2 }) do
       if gen == 2 then
         for id in pairs(items) do
           local def = game.data.items[id]
+          -- CASING SCRAP is an ordinary ITEM (no stamp: nil reads as ITEM).
           local want = (id == "BALL_CASE") and "KEY_ITEM" or "BALL"
+          if id == "CASING_SCRAP" then want = nil end
           check(def.pocket == want,
             ("%s %s pocket=%s want %s")
               :format(label, id, tostring(def.pocket), want))
@@ -2943,6 +2945,10 @@ do
   end
   local TODAY = "CATALYST_BALL,DRIFT_BALL,SNARE_BALL,KECLEON_BALL,CRADLE_BALL,"
     .. "FEATHER_BALL,WING_BALL,JET_BALL,LEADEN_BALL,GIGATON_BALL"
+    -- The tactical rows whose inputs exist in this harness's item data (the
+    -- others need HARD STONE, STARDUST, HEAL POWDER or Apricorn Farm's
+    -- FRS/EMB APRICORN and stay hidden; section J covers them).
+    .. ",LULL_BALL,LULL_BALL_OC,BOUNCE_BALL,BOUNCE_BALL_OC"
 
   -- A. Mode off (TMC Extras absent, then present and OFF): no gift, and the
   -- case lists exactly today's rows.
@@ -3136,6 +3142,63 @@ do
     check(profPoints == 1, label .. " mode OFF repeat craft earned a point")
     check((inv5.DRIFT_BALL or 0) == 2, label .. " mode OFF crafts lost a ball")
   end
+
+  -- J. The tactical rows: with every input an item, all 14 show after
+  -- today's rows; the recipes are as picked; the "+" takes one more CASING
+  -- SCRAP; a short craft takes nothing; FROST/EMBER hide without Apricorn Farm.
+  modeOn, career = false, nil
+  local rec6, game6, newFn6 = boot(found)
+  if rec6 and newFn6 then
+    for _, id in ipairs({ "HARD_STONE", "STARDUST", "HEAL_POWDER", "FRS_APRICORN", "EMB_APRICORN" }) do
+      game6.data.items[id] = { id = id, name = (id:gsub("_", " ")) }
+    end
+    local want = "SLAG_BALL,SLAG_BALL_OC,FLASH_BALL,FLASH_BALL_OC,LULL_BALL,LULL_BALL_OC,"
+      .. "FROST_BALL,FROST_BALL_OC,EMBER_BALL,EMBER_BALL_OC,BOUNCE_BALL,BOUNCE_BALL_OC,"
+      .. "AURA_BALL,AURA_BALL_OC"
+    local ids = rowIds(newFn6, game6)
+    check(ids:sub(-#want) == want, label .. " tactical rows: " .. ids)
+    local s6 = newFn6(game6)
+    local byId = {}
+    for _, r in ipairs(s6:rows()) do if r.recipe then byId[r.recipe.id] = r.recipe end end
+    local function same(a, b)
+      for k, v in pairs(a) do if b[k] ~= v then return false end end
+      for k, v in pairs(b) do if a[k] ~= v then return false end end
+      return true
+    end
+    local expect = {
+      SLAG_BALL = { BLK_APRICORN = 1, HARD_STONE = 1, CASING_SCRAP = 1 },
+      SLAG_BALL_OC = { BLK_APRICORN = 1, HARD_STONE = 1, CASING_SCRAP = 2 },
+      FLASH_BALL = { YLW_APRICORN = 1, STARDUST = 1, CASING_SCRAP = 1 },
+      FLASH_BALL_OC = { YLW_APRICORN = 1, STARDUST = 1, CASING_SCRAP = 2 },
+      LULL_BALL = { PNK_APRICORN = 1, GRN_APRICORN = 1, CASING_SCRAP = 1 },
+      LULL_BALL_OC = { PNK_APRICORN = 1, GRN_APRICORN = 1, CASING_SCRAP = 2 },
+      FROST_BALL = { FRS_APRICORN = 1, CASING_SCRAP = 1 },
+      FROST_BALL_OC = { FRS_APRICORN = 1, CASING_SCRAP = 2 },
+      EMBER_BALL = { EMB_APRICORN = 1, CASING_SCRAP = 1 },
+      EMBER_BALL_OC = { EMB_APRICORN = 1, CASING_SCRAP = 2 },
+      BOUNCE_BALL = { WHT_APRICORN = 1, CASING_SCRAP = 1 },
+      BOUNCE_BALL_OC = { WHT_APRICORN = 1, CASING_SCRAP = 2 },
+      AURA_BALL = { WHT_APRICORN = 1, HEAL_POWDER = 1 },
+      AURA_BALL_OC = { WHT_APRICORN = 1, HEAL_POWDER = 1, CASING_SCRAP = 1 },
+    }
+    for id, inputs in pairs(expect) do
+      check(byId[id] and same(byId[id].inputs, inputs), label .. " recipe " .. id)
+    end
+    check(byId.EMBER_BALL and byId.EMBER_BALL.made[1] == "Made an"
+      and byId.AURA_BALL_OC.made[2] == "AURA BALL+!", label .. " tactical made lines")
+    local inv6 = game6.save.inventory
+    inv6.BLK_APRICORN, inv6.HARD_STONE, inv6.CASING_SCRAP = 1, 1, 1
+    s6:make(byId.SLAG_BALL_OC)
+    check((inv6.SLAG_BALL_OC or 0) == 0 and inv6.CASING_SCRAP == 1 and inv6.BLK_APRICORN == 1
+      and inv6.HARD_STONE == 1, label .. " a short SLAG BALL+ took something")
+    check(s6.message and s6.message[2] == "CASING SCRAP.", label .. " short of scrap says so")
+    inv6.CASING_SCRAP = 2
+    s6:make(byId.SLAG_BALL_OC)
+    check(inv6.SLAG_BALL_OC == 1 and (inv6.CASING_SCRAP or 0) == 0 and (inv6.BLK_APRICORN or 0) == 0
+      and (inv6.HARD_STONE or 0) == 0, label .. " SLAG BALL+ craft")
+    game6.data.items.FRS_APRICORN = nil
+    check(not rowIds(newFn6, game6):find("FROST_BALL", 1, true), label .. " FROST rows show without FRS APRICORN")
+  end
 end
 
 --------------------------------------------------------------------- report
@@ -3178,10 +3241,16 @@ do
 
     -- Supply only the listed RNG draws, in order. The continuation simulates
     -- a vanilla result; it need not draw a byte. Observe both returns and calls.
-    local function toss(b, id, rolls, vanillaCaught, def)
+    -- A real wild breakout (rate > 0) also draws once for CASING SCRAP; that
+    -- draw is answered 99 (no scrap) unless `scrapRoll` is given.
+    local function toss(b, id, rolls, vanillaCaught, def, scrapRoll)
       local calls, draws, caught, rate = 0, 0, nil, nil
+      local salvageDraw = false
       b.random = function(n)
         draws = draws + 1
+        if rolls[draws] == nil and salvageDraw and draws == #rolls + 1 then
+          return scrapRoll or 99
+        end
         assert(n == 100 and rolls[draws] ~= nil, "unexpected RNG draw for " .. id)
         return rolls[draws]
       end
@@ -3192,12 +3261,13 @@ do
           calls = calls + 1
           return vanillaCaught == true, o.catchRate
         end, id, b.enemy, opts.def, opts)
+        salvageDraw = not caught and type(rate) == "number" and rate > 0 and b.wild == true
         emit("battle.ball_thrown", { battle = b, ball = id, mon = b.enemy, caught = caught, rate = rate })
       end }
       screenType.useItem(screen, id)
       b.turn = b.turn + 1
       emit("battle.turn_ended", { battle = b, turn = b.turn })
-      check(draws == #rolls, id .. " RNG count")
+      check(draws == #rolls + (salvageDraw and 1 or 0), id .. " RNG count")
       return { queue = screen.queue, caught = caught, rate = rate, calls = calls }
     end
     local function canRun(b)
@@ -3368,8 +3438,9 @@ do
       end
     end)
 
-    local function forced(b, id, slot)
-      local t = toss(b, id, { 0, slot }, true)
+    -- Brush (80..99) draws once more: 50+ is a BERRY, below 50 a CASING SCRAP.
+    local function forced(b, id, slot, brushRoll)
+      local t = toss(b, id, slot >= 80 and { 0, slot, brushRoll or 99 } or { 0, slot }, true)
       check(t.caught == false and t.rate == 0 and t.calls == 0, id .. " replaces a guaranteed catch")
       check(t.queue[1].kind == "ball-result", id .. " kept result first")
       return t
@@ -3463,6 +3534,52 @@ do
         "Brush uses PC precisely once")
       local last = rec.queued[#rec.queued]
       check(last and last[1][2] == "No room. It went\nto your PC.", "Brush shows PC destination")
+    end)
+
+    effect("CASING SCRAP salvage", function()
+      local function hasLine(t, line)
+        for _, ev in ipairs(t.queue or {}) do if ev.text == line then return true end end
+        return false
+      end
+      local LINE = "You picked up a\nCASING SCRAP!"
+      local b = battle()
+      game.stack:push({ battle = b })
+      rec.saveStore.tacticalScrapOwed = nil
+      local t = toss(b, "POKE_BALL", {}, false, nil, 34)
+      check(rec.saveStore.tacticalScrapOwed == 1 and hasLine(t, LINE), "scrap at 34 (rank 0)")
+      t = toss(b, "POKE_BALL", {}, false, nil, 35)
+      check(rec.saveStore.tacticalScrapOwed == 1 and not hasLine(t, LINE), "no scrap at 35 (rank 0)")
+      t = toss(b, "POKE_BALL", {}, true, nil, 0)
+      check(rec.saveStore.tacticalScrapOwed == 1, "a catch leaves no scrap")
+      b.wild = false
+      t = toss(b, "POKE_BALL", {}, false, nil, 0)
+      check(rec.saveStore.tacticalScrapOwed == 1, "a trainer battle leaves no scrap")
+      b.wild = true
+      for rank, cut in pairs({ [1] = 43, [2] = 50, [3] = 58, [4] = 65 }) do
+        integrations.trainer_journey = { exports = { trainer_journey = {
+          getProfession = function() return { rank = rank } end } } }
+        local before = rec.saveStore.tacticalScrapOwed
+        toss(b, "POKE_BALL", {}, false, nil, cut - 1)
+        toss(b, "POKE_BALL", {}, false, nil, cut)
+        check(rec.saveStore.tacticalScrapOwed == before + 1, "rank " .. rank .. " scrap boundary " .. cut)
+      end
+      integrations.trainer_journey = nil
+      -- Brush below 50 rolls out a CASING SCRAP instead of a BERRY.
+      inv.BOUNCE_BALL_OC = 1
+      local before = rec.saveStore.tacticalScrapOwed
+      local berries = rec.saveStore.tacticalBrushOwed or 0
+      t = forced(b, "BOUNCE_BALL_OC", 80, 49)
+      check(page(t, 3, "A CASING SCRAP\nrolled out!") and rec.saveStore.tacticalScrapOwed == before + 1
+        and (rec.saveStore.tacticalBrushOwed or 0) == berries, "Brush scrap at 49")
+      local owed = rec.saveStore.tacticalScrapOwed
+      local held = inv.CASING_SCRAP or 0
+      tick(game, 0)
+      check((inv.CASING_SCRAP or 0) == held, "scrap waits through battle")
+      game.stack:pop()
+      tick(game, 0)
+      tick(game, 0)
+      check(inv.CASING_SCRAP == held + owed and rec.saveStore.tacticalScrapOwed == 0,
+        "scrap paid once after battle")
     end)
 
     effect("rank reduces only overclock risk", function()
