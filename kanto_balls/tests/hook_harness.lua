@@ -3629,6 +3629,31 @@ do
       end
     end)
 
+    effect("AURA opens a Shadow's heart once it is caught", function()
+      local calls = {}
+      integrations.shadow_pokemon = { exports = { openHeart = function(mon, share, key)
+        calls[#calls + 1] = { mon = mon, share = share, key = key }
+        return true, 0.5
+      end } }
+      local shadow = { species = "SNEASEL", shadow = true }
+      emit("pokemon.caught", { mon = shadow, ball = "AURA_BALL", destination = "party" })
+      emit("pokemon.caught", { mon = shadow, ball = "AURA_BALL_OC", destination = "box" })
+      check(#calls == 2 and calls[1].mon == shadow and calls[1].share == 0.25
+        and calls[2].share == 0.40 and calls[1].key == "kanto_balls:aura_ball"
+        and calls[2].key == "kanto_balls:aura_ball", "AURA shares and key")
+      emit("pokemon.caught", { mon = { shadow = false }, ball = "AURA_BALL" })
+      emit("pokemon.caught", { mon = { shadow = true }, ball = "POKE_BALL" })
+      emit("battle.ball_thrown", { battle = battle(), mon = shadow, ball = "AURA_BALL", caught = false, rate = 0 })
+      check(#calls == 2, "AURA opens nothing for a non-Shadow, another Ball or a breakout")
+      integrations.shadow_pokemon = { exports = { openHeart = function() error("boom") end } }
+      local okE = pcall(emit, "pokemon.caught", { mon = shadow, ball = "AURA_BALL" })
+      check(okE, "AURA survives an erroring openHeart")
+      integrations.shadow_pokemon = { exports = {} }
+      check(pcall(emit, "pokemon.caught", { mon = shadow, ball = "AURA_BALL" }), "AURA with an old Shadow Pokemon")
+      integrations.shadow_pokemon = nil
+      check(pcall(emit, "pokemon.caught", { mon = shadow, ball = "AURA_BALL_OC" }), "AURA without Shadow Pokemon")
+    end)
+
     effect("guards, stale events and ordinary catches", function()
       local b = battle()
       b.wild = false

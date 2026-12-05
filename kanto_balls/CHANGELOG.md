@@ -10,6 +10,22 @@ zips on one release is what broke the in-launcher updater, because the
 engine caches release assets per REPO and could not tell them apart. Shop
 Events was folded in; there is one mod and one zip now.
 
+## 0.9.20
+
+**Updating from 0.8.8?** Sixteen new balls on Gold, Silver and Crystal: DARK
+BALL, the five Hisuian balls, SNEAK, FISHING, BOOST, BOOMRANGBALL, BOMBOMB,
+CHASE, STONE, MAGMA, AQUA and PLASMA BALL (see 0.9.1), plus six tactical
+Balls you make yourself, each with a "+" version, and CASING SCRAP (0.9.19
+below). Also since 0.8.8: menus that look like the game's own, a no-limit
+item PC, safer free-ball and Rocket drops, TMC Extras' Living with the Land
+support (0.9.16), and the BALLMAKER profession for every player (0.9.17).
+
+**New in 0.9.20: AURA BALL opens a Shadow Pokemon's heart.** With Shadow
+Pokemon installed, a Shadow Pokemon caught in an AURA BALL arrives with a
+quarter of its heart gauge already open, and in an AURA BALL+ with 40% open.
+It happens once per Pokemon, only when the catch succeeds. Without Shadow
+Pokemon, AURA BALL is unchanged.
+
 ## 0.9.19
 
 **Updating from 0.8.8?** Sixteen new balls on Gold, Silver and Crystal: DARK

@@ -78,7 +78,7 @@
 -- versioning with shop_events.)
 
 return function(mod)
-  local VERSION = "0.9.19"
+  local VERSION = "0.9.20"
   -- 0.9.1: 0.9.0 with two comments reworded for modkit's MK301 lint;
   -- 0.9.0 was pushed but never built.
   -- 0.9.0: ROUND 2, the first batch of the approved new balls
@@ -2235,6 +2235,30 @@ return function(mod)
         if not ok then
           Runtime.reportError("kanto_balls", "SCRAP " .. tostring(err))
         end
+      end
+    end)
+
+    -- AURA BALL on a Shadow Pokemon: once the catch is the player's (the
+    -- engine emits pokemon.caught after the Pokemon is in its party slot or
+    -- box), open 25% of its heart gauge, 40% for AURA BALL+, through Shadow
+    -- Pokemon's openHeart (contract shadow-open-heart). Never on a breakout.
+    -- Ungated: looked up at call time, and without Shadow Pokemon, or with
+    -- an older one that has no openHeart, nothing happens. Shadow Pokemon
+    -- records the key on the Pokemon, so it opens once per Pokemon.
+    local AURA_SHARE = { AURA_BALL = 0.25, AURA_BALL_OC = 0.40 }
+    local AURA_KEY = "kanto_balls:aura_ball"
+    mod.events:on("pokemon.caught", function(p)
+      local share = p and AURA_SHARE[p.ball]
+      local mon = p and p.mon
+      if not (share and type(mon) == "table" and mon.shadow == true) then return end
+      local ok, err = pcall(function()
+        local h = mod.find("shadow_pokemon")
+        local ex = h and h.exports
+        local open = type(ex) == "table" and ex.openHeart
+        if type(open) == "function" then open(mon, share, AURA_KEY) end
+      end)
+      if not ok then
+        Runtime.reportError("kanto_balls", "AURA " .. tostring(err))
       end
     end)
 
