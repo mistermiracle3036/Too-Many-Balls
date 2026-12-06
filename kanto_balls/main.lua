@@ -78,12 +78,18 @@
 -- versioning with shop_events.)
 
 return function(mod)
-  local VERSION = "0.9.22"
+  local VERSION = "0.9.23"
   -- 0.9.1: 0.9.0 with two comments reworded for modkit's MK301 lint;
   -- 0.9.0 was pushed but never built.
   -- 0.9.0: ROUND 2, the first batch of the approved new balls
   -- (17, all Gen 2): the ROUND2 table beside BALL_IDS.
   mod.exports.version = VERSION
+  -- 0.9.23: GEN 3 (Emerald) is a separate file and nothing below runs
+  -- there; the Gen 1/2 code requires modules a Gen 3 game does not have.
+  if require("src.core.GameVersion").generation() == 3 then
+    return assert(load(assert(mod:read("lib/gen3.lua")),
+      "@kanto_balls/lib/gen3"))()(mod, VERSION)
+  end
   -- 0.8.15: item overflow goes to the PC (decision
   -- exchange/decisions/2026-11-19-item-overflow-goes-to-the-pc.md). The
   -- shared master, byte for byte; never edit lib/item_overflow.lua.

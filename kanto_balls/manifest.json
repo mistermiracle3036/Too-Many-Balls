@@ -1,13 +1,13 @@
 {
   "id": "kanto_balls",
   "name": "Too Many Balls",
-  "version": "0.9.22",
+  "version": "0.9.23",
   "api": 2,
   "entry": "main.lua",
   "profile": "content",
   "category": "ITEMS",
   "game_version": ">=0.1.38 <2.0.0",
-  "games": ["gen1", "gen2"],
+  "games": ["gen1", "gen2", "emerald"],
   "priority": 150,
   "affects_link": false,
   "permissions": ["engine_internals"],
@@ -15,5 +15,5 @@
   "optional_dependencies": ["pokeball_colors", "custom_pokeballs"],
   "conflicts": ["example_balls"],
   "github": "mistermiracle3036/Too-Many-Balls",
-  "description": "Custom Poke Balls for Red/Blue/Yellow and Gold/Silver/Crystal. Version 0.8.10 redesigns the Gen 2 Ball Case with scrolling, recipe costs, catch descriptions and clear crafting readiness."
+  "description": "Custom Poke Balls for Red/Blue/Yellow, Gold/Silver/Crystal and Emerald. On Emerald: QUICK, DUSK, HEAL, DREAM, MOON and FAST BALLS on the Poke Mart shelves, each with its own look."
 }

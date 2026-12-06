@@ -1,0 +1,216 @@
+-- Build test for Too Many Balls on Emerald: the REAL mod files (manifest,
+-- main.lua, lib/) booted on the engine's own loader over Emerald's real
+-- item table and cache.  Headless, no ROM, no game window.
+--   cd engine && luajit ../Shop-Tools---Custom-Balls/lab/gen3_build_lab.lua
+-- Covers: numbers and records, each catch rule, the HEAL heal, the pocket
+-- growth, the shelves, the throw-art ids, and the art bake against the
+-- recipe.  Not covered: drawing (no love here) and a real battle.
+package.path = "./?.lua;./?/init.lua;" .. package.path
+
+local T = require("tests.modkit")
+local Loader = require("src.mods.Loader")
+local Version = require("src.core.GameVersion")
+local Versions = require("src.import.gba.versions")
+local Profile = require("src.core.game3.profile")
+
+local APP = (os.getenv("APPDATA") or "") .. "/pokemon-love2d/emerald/"
+local MOD = "../Shop-Tools---Custom-Balls/kanto_balls/"
+
+local function readFile(p)
+  local f = io.open(p, "rb")
+  if not f then return nil end
+  local s = f:read("*a"); f:close()
+  return s
+end
+
+-- The engine cache, served from the game's own imported files.
+package.loaded["src.core.game3.dataset"] = {
+  cache = function()
+    return { read = function(_, rel) return readFile(APP .. rel) end }
+  end,
+}
+
+local files = {}
+for _, rel in ipairs({ "manifest.json", "main.lua", "lib/gen3.lua", "lib/gen3_ball_art.lua",
+    "lib/item_overflow.lua", "lib/pc_nolimit.lua" }) do
+  files["mods/kanto_balls/" .. rel] = assert(readFile(MOD .. rel), "missing " .. rel)
+end
+
+Version.set("emerald")
+Versions.select("emerald")
+Profile.reset()
+T.sdk.captureRuntime()
+local data = T.sdk.gen3Data()
+local ItemsData = require("src.core.game3.items_data")
+local pack = assert(load(assert(readFile(APP .. "data/generated/gba/items/pack.lua")), "@pack", "t", {}))()
+ItemsData.installPack(pack)
+data.gen3Items = ItemsData
+local loader = Loader.new({ fs = T.sdk.memfs(files), generation = 3, version = "emerald", dev = true })
+local ok, err = pcall(loader.load, loader, data)
+T.check(ok, "loads: " .. tostring(err))
+T.eq(loader.mods.kanto_balls and loader.mods.kanto_balls.failed, nil, "kanto_balls stays loaded")
+for _, e in ipairs(loader.errors or {}) do print("  loader error: " .. tostring(e)) end
+require("src.mods.Gen3Compat").applyMerged({ data = data, options = {} })
+local EX = loader.exports.kanto_balls or {}
+T.eq(EX.version, "0.9.23", "exports carry the version")
+
+local Schemas = require("src.mods.Schemas")
+local Catching = require("src.core.game3.battle.catching")
+local NUM = {
+  QUICK_BALL = 1108, DUSK_BALL = 1124, HEAL_BALL = 1140, DREAM_BALL = 1156,
+  CHERISH_BALL = 1172, MOON_BALL = 1188, FAST_BALL = 1204,
+}
+local PRICE = { QUICK_BALL = 1000, DUSK_BALL = 1000, HEAL_BALL = 300, DREAM_BALL = 1000,
+  CHERISH_BALL = 0, MOON_BALL = 1200, FAST_BALL = 1000 }
+local pokeInfo = ItemsData.info(4)
+
+-- 1. Records.
+for id, n in pairs(NUM) do
+  T.eq(Schemas.gen3View.itemNum(data.gen3Items, id), n, id .. " number")
+  T.check(Catching.isBall(n), id .. " is a ball")
+  local info = ItemsData.info(n)
+  T.check(info ~= nil, id .. " has an item record")
+  if info then
+    T.eq(tonumber(info.price), PRICE[id], id .. " price")
+    T.eq(ItemsData.pocketOf(n), "POKE_BALLS", id .. " pocket")
+    T.eq(tonumber(info.battleUsage), tonumber(pokeInfo and pokeInfo.battleUsage), id .. " usable in battle like a POKe BALL")
+  end
+  T.eq(EX.gen3Items and EX.gen3Items[id], n, id .. " in exports.gen3Items")
+end
+
+-- 2. Catch rules (x10).  The clock is stubbed so the test does not depend
+-- on the hour it runs at.
+local hour, clock = 12, true
+package.loaded["src.core.game3.rtc"] = {
+  enabled = function() return clock end,
+  getInfo = function() return { hour = hour } end,
+}
+local BattleBg = require("src.core.game3.battle.bg")
+local CAVE = BattleBg.TERRAIN.CAVE
+local GRASS = BattleBg.TERRAIN.GRASS
+T.check(CAVE ~= nil and CAVE ~= GRASS, "Emerald has a CAVE terrain id")
+local function mult(id, foe, st) return Catching.ballMultiplier(NUM[id], foe or {}, st or {}, {}) end
+local plain = { species = 1, mon = { species = 1, level = 5 } }       -- Bulbasaur
+T.eq(mult("QUICK_BALL", plain, { turn = 1 }), 40, "QUICK first turn x4")
+T.eq(mult("QUICK_BALL", plain, { turn = 2 }), 10, "QUICK second turn x1")
+T.eq(mult("QUICK_BALL", plain, {}), 10, "QUICK unknown turn x1 (fails closed)")
+T.eq(mult("DUSK_BALL", plain, { terrain = GRASS }), 10, "DUSK noon in grass x1")
+T.eq(mult("DUSK_BALL", plain, { terrain = CAVE }), 30, "DUSK in a cave x3")
+hour = 21
+T.eq(mult("DUSK_BALL", plain, { terrain = GRASS }), 30, "DUSK at 21:00 x3")
+hour = 3
+T.eq(mult("DUSK_BALL", plain, { terrain = GRASS }), 30, "DUSK at 03:00 x3")
+hour = 4
+T.eq(mult("DUSK_BALL", plain, { terrain = GRASS }), 10, "DUSK at 04:00 x1")
+hour, clock = 21, false
+T.eq(mult("DUSK_BALL", plain, { terrain = GRASS }), 10, "DUSK with no clock x1")
+clock, hour = true, 12
+T.eq(mult("DREAM_BALL", { species = 1, status = "SLP", mon = { species = 1 } }), 40, "DREAM asleep x4")
+T.eq(mult("DREAM_BALL", plain), 10, "DREAM awake x1")
+T.eq(mult("FAST_BALL", { species = 101, mon = { species = 101, level = 30 } }), 40, "FAST on Electrode x4")
+T.eq(mult("FAST_BALL", plain), 10, "FAST on Bulbasaur x1")
+T.eq(mult("MOON_BALL", { species = 35, mon = { species = 35, level = 10 } }), 40, "MOON on Clefairy x4")
+T.eq(mult("MOON_BALL", plain), 10, "MOON on Bulbasaur x1")
+T.eq(mult("HEAL_BALL", plain), 10, "HEAL plain x1")
+T.eq(mult("CHERISH_BALL", plain), 10, "CHERISH plain x1")
+T.eq(Catching.ballMultiplier(2, plain, {}, {}), 20, "native ULTRA BALL unchanged")
+local foe = { species = 1, mon = { species = 1, level = 5, hp = 20, maxHp = 20 } }
+T.check(Catching.catchOdds(NUM.QUICK_BALL, foe, { turn = 1 }, {}) > Catching.catchOdds(4, foe, { turn = 1 }, {}),
+  "QUICK's boost reaches the catch odds")
+
+-- 3. HEAL BALL heals the caught Pokemon.
+local healed = { species = 1, hp = 1, maxHp = 20, status = "PSN", moves = { 33 }, pp = { 0 }, maxPp = { 35 } }
+require("src.mods.Runtime").emit("pokemon.caught", { mon = healed, ballId = NUM.HEAL_BALL, ball = "HEAL_BALL" })
+T.eq(healed.hp, 20, "HEAL BALL restores HP")
+T.eq(healed.status, nil, "HEAL BALL clears status")
+T.eq(healed.pp[1], 35, "HEAL BALL restores PP")
+local other = { species = 1, hp = 1, maxHp = 20 }
+require("src.mods.Runtime").emit("pokemon.caught", { mon = other, ballId = NUM.DUSK_BALL, ball = "DUSK_BALL" })
+T.eq(other.hp, 1, "another ball does not heal")
+
+-- 4. The pocket grows by 7, once, however often the profile is applied.
+ItemsData.applyProfile("emerald")
+T.eq(ItemsData.CAPACITY.POKE_BALLS, 23, "POKE_BALLS pocket holds 23")
+ItemsData.applyProfile("emerald")
+T.eq(ItemsData.CAPACITY.POKE_BALLS, 23, "a second applyProfile does not grow it twice")
+
+-- 5. Shelves.
+local Marts = require("src.core.game3.marts")
+local greatList = { 4, 3, 22, 14 }
+Marts._byKey = {
+  great = { items = greatList },
+  ultra = { items = { 2, 21 } },
+  plain = { items = { 4, 13, 14 } },
+  decor = { items = { 1, 2, 3, 4 }, martType = "DECOR", kind = "decorations" },
+}
+local function has(list, n) for _, v in ipairs(list) do if v == n then return true end end return false end
+local g = Marts.itemsFor("great")
+for _, id in ipairs({ "HEAL_BALL", "QUICK_BALL", "DUSK_BALL", "DREAM_BALL", "MOON_BALL", "FAST_BALL" }) do
+  T.check(has(g, NUM[id]), id .. " on a GREAT BALL shelf")
+  T.check(has(Marts.itemsFor("ultra"), NUM[id]), id .. " on an ULTRA BALL shelf")
+  T.check(not has(Marts.itemsFor("plain"), NUM[id]), id .. " not on an early shelf")
+end
+T.check(not has(g, NUM.CHERISH_BALL), "CHERISH is not sold")
+T.eq(#g, 10, "great shelf: 4 own + 6 new")
+T.eq(#greatList, 4, "the engine's own list is left unchanged")
+T.eq(#Marts.itemsFor("decor"), 4, "decoration shop untouched")
+T.eq(#Marts.itemsFor("great"), 10, "no duplicates on a second open")
+Marts._byKey = nil
+
+-- 6. Throw art ids, and the burst handed a POKe BALL.
+local BallOpen = require("src.core.game3.battle.ball_open")
+T.eq(BallOpen.ballIdForItem(NUM.QUICK_BALL), 1001, "QUICK throw id")
+T.eq(BallOpen.ballIdForItem(NUM.FAST_BALL), 1007, "FAST throw id")
+T.eq(BallOpen.ballIdForItem(4), 0, "POKe BALL throw id unchanged")
+local seen
+local realStart = BallOpen._kbOriginals.start
+BallOpen._kbOriginals.start = function(_, _, _, item) seen = item end
+BallOpen.start(1, 0, 0, NUM.DUSK_BALL)
+T.eq(seen, 4, "the open burst gets a POKe BALL for our ball")
+BallOpen.start(1, 0, 0, 3)
+T.eq(seen, 3, "a native ball passes through")
+BallOpen._kbOriginals.start = realStart
+
+-- 7. Art: base from the cache, recipe applied, alpha kept.
+local Rse = require("src.ui.game3.rse.bag_chrome")
+local realManifest = Rse.manifest
+Rse.manifest = function()
+  return assert(load(assert(readFile(APP .. "data/generated/gba/rse/bag/manifest.lua")), "@m", "t", {}))()
+end
+local recipe = assert(load(readFile(MOD .. "lib/gen3_ball_art.lua"), "@r", "t", {}))()
+for id in pairs(NUM) do
+  local art = EX.gen3BallArt and EX.gen3BallArt(id)
+  T.check(art ~= nil, id .. " art bakes")
+  if art then
+    T.eq(#art.throw, 16 * 48 * 4, id .. " throw size")
+    T.eq(#art.icon, 24 * 24 * 4, id .. " icon size")
+    for _, part in ipairs({ { "throw", 16 }, { "icon", 24 } }) do
+      local bytes, w, bad, n = art[part[1]], part[2], 0, 0
+      for rec in recipe.balls[id][part[1]]:gmatch("%x%x%x%x%x%x%x%x%x%x") do
+        n = n + 1
+        local x, y = tonumber(rec:sub(1, 2), 16), tonumber(rec:sub(3, 4), 16)
+        local at = (y * w + x) * 4
+        local r, gg, b = bytes:byte(at + 1, at + 3)
+        if r ~= tonumber(rec:sub(5, 6), 16) or gg ~= tonumber(rec:sub(7, 8), 16)
+            or b ~= tonumber(rec:sub(9, 10), 16) then bad = bad + 1 end
+      end
+      T.check(n > 0 and bad == 0, ("%s %s: %d recipe pixels, %d wrong"):format(id, part[1], n, bad))
+    end
+  end
+end
+T.eq(EX.gen3BallArt(NUM.DUSK_BALL) and #EX.gen3BallArt(NUM.DUSK_BALL).throw, 16 * 48 * 4, "art by item number too")
+T.eq(EX.gen3BallArt("POKE_BALL"), nil, "no art for a ball that is not ours")
+local dusk = EX.gen3BallArt("DUSK_BALL")
+local quick = EX.gen3BallArt("QUICK_BALL")
+T.check(dusk and quick and dusk.throw ~= quick.throw, "two balls bake different art")
+-- Alpha is the base pixel's: transparent corners stay transparent.
+T.eq(dusk and dusk.throw:byte(4), 0, "throw corner stays transparent")
+T.eq(dusk and dusk.icon:byte(4), 0, "icon corner stays transparent")
+-- The colour map is applied to opaque pixels only.
+local swapped = EX._gen3Recolour(dusk.icon, function(r, g2, b) return b, g2, r end)
+T.check(swapped ~= dusk.icon, "a colour map changes the picture")
+T.eq(swapped:sub(1, 4), dusk.icon:sub(1, 4), "a colour map leaves transparent pixels")
+Rse.manifest = realManifest
+
+T.sdk.restoreRuntime()
+T.finish("too many balls emerald build lab")

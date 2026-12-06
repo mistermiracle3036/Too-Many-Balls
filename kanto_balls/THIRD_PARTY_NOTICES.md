@@ -22,6 +22,14 @@ trademarks.
   table. On Gold the flow reverses: kanto_balls owns the thrown ball's
   palette, and Pokeball Colors reads it back out to colour the Pokemon
   Center heal machine.
+- **Emerald ball looks (0.9.23)** — the closed QUICK, DUSK, HEAL, DREAM,
+  CHERISH, MOON and FAST BALL follow puppydrum64's Gen 3 Pokeball icon
+  sheet (DeviantArt, deviation 831886732; "feel free to use", no credit
+  required, credited anyway), whose Gen 3 balls are rips by Pnick0509.
+  The opening/open frames and Bag pictures were drawn to match by the
+  Pokeball Colors project. No image is shipped: `lib/gen3_ball_art.lua`
+  is a per-pixel recipe applied at runtime to the player's own POKe BALL
+  art from their own game.
 - Pokémon and all related names are trademarks of Nintendo / Creatures
   Inc. / GAME FREAK inc. Neither mod contains ROM data or copyrighted
   assets; both are fan-made script mods and require the user's own game

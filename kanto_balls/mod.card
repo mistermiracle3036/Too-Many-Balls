@@ -1,5 +1,5 @@
 return {
-  summary = "A large custom-ball collection for Red/Blue/Yellow and Gold/Silver/Crystal. Version 0.8.10 redesigns the Gen 2 Ball Case with scrolling, recipe costs, catch effects and clear readiness instead of availability dashes. Includes Kurt's full-pocket handover fix.",
+  summary = "A large custom-ball collection for Red/Blue/Yellow, Gold/Silver/Crystal and (0.9.23) Emerald, where QUICK, DUSK, HEAL, DREAM, MOON and FAST BALL are on the Poke Mart shelves. Version 0.8.10 redesigns the Gen 2 Ball Case with scrolling, recipe costs, catch effects and clear readiness instead of availability dashes. Includes Kurt's full-pocket handover fix.",
   author = "Mister Miracle",
   tags = { "balls", "items", "template", "gold", "crafting", "apricorns" },
   differences = {
@@ -27,7 +27,7 @@ return {
     "Every catch is marked with mon.caughtBall (as a fallback where pokeball_colors owns the field).",
     "Called Kanto Balls until 0.4.3 -- display name only, the id is still kanto_balls and updates carry over. Before that it was Example Balls (mod id example_balls, a real id change, remove that one if present).",
   },
-  credits = { "Mart-shelf mechanism follows Custom Poke Balls by magalvao (github.com/magalvao/custom-pokeballs)." },
+  credits = { "Mart-shelf mechanism follows Custom Poke Balls by magalvao (github.com/magalvao/custom-pokeballs).", "Emerald ball looks follow puppydrum64's Gen 3 Pokeball icon sheet (DeviantArt 831886732; Gen 3 rips by Pnick0509), applied at runtime to your own game's art; no image ships." },
   compat = {
     "No dependencies. The purchase detection behind the Premier bonus was the separate shop_events mod until 0.6.0 and now lives here; it still EMITS shop.purchased on the same bus, so any other mod listening for it keeps working. If the standalone shop_events is still installed this mod defers to it rather than wrapping Bag.add/Sound.play a second time, which would award the bonus twice.",
     "Runs on Gen 1 (Red/Blue/Yellow) and every Gen 2 game (Gold/Silver/Crystal). Gold/Silver/Crystal are explicit runtime-test fixtures, including their different GS Ball ownership and their different Kurt scripts. Kurt's house holds TWO SPRITE_KURT objects in every Gen 2 game -- one shared script key on Gold/Silver, two different ones on Crystal -- and the case handover matches any of them.",

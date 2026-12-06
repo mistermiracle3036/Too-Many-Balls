@@ -224,6 +224,18 @@ What's different there:
   *VANILLA BAG LIMITS* if you'd rather it
   didn't. The same thing happens on Red, Blue and Yellow — see below.
 
+## On Pokémon Emerald
+
+Since 0.9.23. Every Poke Mart that already sells GREAT or ULTRA BALLS also
+sells HEAL BALL (300), QUICK, DUSK, DREAM and FAST BALL (1000) and MOON
+BALL (1200). QUICK is x4 on the first turn, DUSK x3 at night (18:00 to
+4:00) or in a cave, DREAM x4 on a sleeping Pokemon, MOON x4 on a MOON
+STONE evolver, FAST x4 on base Speed 100 or more; HEAL BALL heals the
+catch. CHERISH BALL exists but is not sold. Each ball has its own look,
+made at runtime from your game's own POKe BALL, and the POKe BALLS pocket
+holds 7 more kinds. A Pokemon exported to a real .sav file shows its ball
+as a POKe BALL: the GBA save has no room for new balls.
+
 ## Bag space
 
 This mod adds more kinds of ball than either game left room for, so it
@@ -354,6 +366,11 @@ checks cannot see a menu row that calls a nil.
   (https://github.com/magalvao/custom-pokeballs) — the mart-shelf
   mechanism follows the pattern that mod established. No code or assets
   from it are included; the influence is credited anyway.
+- **puppydrum64** — the Emerald balls' closed look follows their Gen 3
+  Pokeball icon sheet (DeviantArt, deviation 831886732), whose Gen 3 balls
+  are rips by **Pnick0509**. The opening/open frames and Bag pictures were
+  drawn to match by the Pokeball Colors project. No image ships: the look
+  is made at runtime from your own game's POKe BALL.
 - Built for the **gen1recomp** engine
   (https://github.com/bryanthaboi/gen1recomp).
 - Pokémon and all related names are trademarks of Nintendo / Creatures

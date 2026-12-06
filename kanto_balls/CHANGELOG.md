@@ -10,16 +10,46 @@ zips on one release is what broke the in-launcher updater, because the
 engine caches release assets per REPO and could not tell them apart. Shop
 Events was folded in; there is one mod and one zip now.
 
-## 0.9.22
+## 0.9.23
 
-**Updating from 0.8.8?** Sixteen new balls on Gold, Silver and Crystal: DARK
+**Updating from 0.8.8?** Too Many Balls now runs on Emerald too (see below).
+Sixteen new balls on Gold, Silver and Crystal: DARK
 BALL, the five Hisuian balls, SNEAK, FISHING, BOOST, BOOMRANGBALL, BOMBOMB,
 CHASE, STONE, MAGMA, AQUA and PLASMA BALL (see 0.9.1), plus six tactical
 Balls you make yourself, each with a "+" version, CASING SCRAP (0.9.19) and
-AURA BALL's help with Shadow Pokemon (0.9.20). Also since 0.8.8: menus that
-look like the game's own, a no-limit item PC, safer free-ball and Rocket
-drops, TMC Extras' Living with the Land support (0.9.16), and the BALLMAKER
-profession for every player (0.9.17).
+AURA BALL's help with Shadow Pokemon (0.9.20). The "+" Balls take
+TECHNOLOGY (0.9.22). Also since 0.8.8: menus that look like the game's own,
+a no-limit item PC, safer free-ball and Rocket drops, TMC Extras' Living
+with the Land support (0.9.16), and the BALLMAKER profession for every
+player (0.9.17).
+
+**New in 0.9.23: Emerald.**
+
+- **Six balls on Emerald's shelves.** Every Poke Mart that already sells
+  GREAT or ULTRA BALLS also sells HEAL BALL (300), QUICK BALL, DUSK BALL,
+  DREAM BALL and FAST BALL (1000 each) and MOON BALL (1200).
+  - QUICK BALL: x4 on the first turn.
+  - DUSK BALL: x3 at night (18:00 to 4:00 by the game's clock) or in a cave.
+  - DREAM BALL: x4 on a sleeping Pokemon.
+  - MOON BALL: x4 on a Pokemon that evolves with a MOON STONE.
+  - FAST BALL: x4 on a Pokemon with base Speed 100 or more.
+  - HEAL BALL: plain odds, and the catch arrives fully healed.
+- **CHERISH BALL** exists on Emerald but is not sold: it is a keepsake, as
+  on Crystal.
+- **Each ball has its own look** when thrown, sent out, on the summary
+  screen and in the Bag. Nothing new is shipped as art: the look is made
+  from your own game's POKe BALL when the game starts. Closed-ball look
+  after puppydrum64's Gen 3 Poke Ball icon sheet (Gen 3 rips by
+  Pnick0509).
+- **Works with Pokeball Colors.** With it installed, your BALL COLORS
+  apply to these balls too, and the heal machine and party screen show
+  their colours. Without it, the balls look as above.
+- The POKe BALLS pocket holds 7 more kinds.
+- A Pokemon caught in one of these balls keeps it in your save. Exported
+  to a real .sav file, it shows as a POKe BALL, because the GBA save has no
+  room for new balls.
+
+## 0.9.22
 
 **New in 0.9.22:**
 
