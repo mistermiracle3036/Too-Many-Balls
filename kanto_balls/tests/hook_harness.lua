@@ -3218,6 +3218,45 @@ do
     s6:make(byId.SLAG_BALL_OC)
     check(inv6.SLAG_BALL_OC == 1 and (inv6.CASING_SCRAP or 0) == 0 and (inv6.BLK_APRICORN or 0) == 0
       and (inv6.HARD_STONE or 0) == 0, label .. " SLAG BALL+ craft")
+    -- TECHNOLOGY by strength: each "+" row stays listed, refuses below its
+    -- level with "Needs more / TECHNOLOGY." and takes nothing; plain rows and
+    -- a Journey with no number never refuse.
+    check(byId.LULL_BALL_OC.tech == 25 and byId.AURA_BALL_OC.tech == 25
+      and byId.FLASH_BALL_OC.tech == 35 and byId.FROST_BALL_OC.tech == 35
+      and byId.EMBER_BALL_OC.tech == 35 and byId.BOUNCE_BALL_OC.tech == 35
+      and byId.SLAG_BALL_OC.tech == 50 and byId.SLAG_BALL.tech == nil,
+      label .. " TECHNOLOGY levels by strength")
+    local tjApi = found.trainer_journey.exports.trainer_journey
+    local techPts
+    tjApi.getSkill = function(key)
+      assert(key == "technology")
+      return techPts and { points = techPts } or nil
+    end
+    techPts = 49
+    check(rowIds(newFn6, game6):find("SLAG_BALL_OC", 1, true), label .. " a + row hid below its TECHNOLOGY")
+    inv6.BLK_APRICORN, inv6.HARD_STONE, inv6.CASING_SCRAP = 1, 1, 2
+    s6.message = nil
+    s6:make(byId.SLAG_BALL_OC)
+    check(inv6.SLAG_BALL_OC == 1 and inv6.CASING_SCRAP == 2 and inv6.BLK_APRICORN == 1,
+      label .. " SLAG BALL+ made at TECHNOLOGY 49")
+    check(s6.message and s6.message[1] == "Needs more" and s6.message[2] == "TECHNOLOGY.",
+      label .. " short of TECHNOLOGY says so")
+    inv6.SLAG_BALL = 0
+    s6:make(byId.SLAG_BALL)
+    check(inv6.SLAG_BALL == 1, label .. " a plain row asked for TECHNOLOGY")
+    inv6.BLK_APRICORN, inv6.HARD_STONE, inv6.CASING_SCRAP = 1, 1, 2
+    techPts = 50
+    s6:make(byId.SLAG_BALL_OC)
+    check(inv6.SLAG_BALL_OC == 2, label .. " SLAG BALL+ refused at TECHNOLOGY 50")
+    inv6.BLK_APRICORN, inv6.HARD_STONE, inv6.CASING_SCRAP = 1, 1, 2
+    techPts = nil
+    s6:make(byId.SLAG_BALL_OC)
+    check(inv6.SLAG_BALL_OC == 3, label .. " a Journey with no number refused a + Ball")
+    tjApi.getSkill = function() error("offline") end
+    inv6.BLK_APRICORN, inv6.HARD_STONE, inv6.CASING_SCRAP = 1, 1, 2
+    s6:make(byId.SLAG_BALL_OC)
+    check(inv6.SLAG_BALL_OC == 4, label .. " an erroring Journey refused a + Ball")
+    tjApi.getSkill = nil
     game6.data.items.FRS_APRICORN = nil
     check(not rowIds(newFn6, game6):find("FROST_BALL", 1, true), label .. " FROST rows show without FRS APRICORN")
     -- Swapping an ingredient: an id put at the front of a slot takes over

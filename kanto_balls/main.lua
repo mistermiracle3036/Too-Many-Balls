@@ -78,7 +78,7 @@
 -- versioning with shop_events.)
 
 return function(mod)
-  local VERSION = "0.9.21"
+  local VERSION = "0.9.22"
   -- 0.9.1: 0.9.0 with two comments reworded for modkit's MK301 lint;
   -- 0.9.0 was pushed but never built.
   -- 0.9.0: ROUND 2, the first batch of the approved new balls
@@ -3694,6 +3694,10 @@ return function(mod)
       { id = "AURA_BALL", label = "AURA BALL", article = "Made an", scrap = 0,
         slots = { { 1, "WHT_APRICORN" }, { 1, "HEAL_POWDER" } } },           -- herb: stand-in
     }
+    -- The TECHNOLOGY each "+" Ball needs (Trainer Journey's skill), by
+    -- strength. The row stays listed below it and says why (techOk).
+    local TECH_NEED = { LULL_BALL = 25, AURA_BALL = 25, FLASH_BALL = 35, FROST_BALL = 35,
+      EMBER_BALL = 35, BOUNCE_BALL = 35, SLAG_BALL = 50 }
     for _, t in ipairs(TACTICAL_RECIPES) do
       for _, oc in ipairs({ false, true }) do
         local slots = {}
@@ -3704,6 +3708,7 @@ return function(mod)
         RECIPES[#RECIPES + 1] = {
           id = outId, label = outLabel, slots = slots, inputs = {}, learned = t.learned,
           made = { t.article or "Made a", outLabel .. "!" },
+          tech = oc and TECH_NEED[t.id] or nil,
         }
       end
     end
@@ -3917,10 +3922,27 @@ return function(mod)
     return distinctFirstCrafts() >= need
   end
 
+  -- A "+" Ball's TECHNOLOGY level (recipe.tech). Read ungated: with Trainer
+  -- Journey absent, its journey not yet made, or the read erroring, every
+  -- row is open. Only a real points number below the level refuses.
+  local function techOk(recipe)
+    if not (recipe and recipe.tech) then return true end
+    local ok, pts = pcall(function()
+      local api = journeyApi()
+      local fn = api and api.getSkill
+      if type(fn) ~= "function" then return nil end
+      local row = fn("technology")
+      return type(row) == "table" and row.points or nil
+    end)
+    if not ok or type(pts) ~= "number" then return true end
+    return pts >= recipe.tech
+  end
+
   local function canCraft(save, recipe)
     -- Visibility is not security: keep the same gate here so another UI
     -- or future caller cannot craft a hidden recipe by reaching craft().
     if not recipeUnlocked(save, recipe) then return false end
+    if not techOk(recipe) then return false end
     for id, need in pairs(recipe.inputs) do
       if held(save, id) < need then return false end
     end
@@ -3937,6 +3959,7 @@ return function(mod)
   -- player real materials if it is wrong.
   local function craft(save, data, recipe)
     if not (save and recipe) then return false, "no save" end
+    if recipeUnlocked(save, recipe) and not techOk(recipe) then return false, "tech" end
     if not canCraft(save, recipe) then return false, "need more" end
     if Bag.add(save, recipe.id, 1, data) then
       for id, need in pairs(recipe.inputs) do
@@ -4247,6 +4270,8 @@ return function(mod)
         recordFirstCraft(recipe.id)
       elseif reason == "pack full" then
         self.message = { "No room for it." }
+      elseif reason == "tech" then
+        self.message = { "Needs more", "TECHNOLOGY." }
       else
         -- A ladder step short of its ball names the ball (0.9.0); short
         -- of apricorns it says what it always said.

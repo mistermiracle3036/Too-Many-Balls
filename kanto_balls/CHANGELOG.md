@@ -10,7 +10,7 @@ zips on one release is what broke the in-launcher updater, because the
 engine caches release assets per REPO and could not tell them apart. Shop
 Events was folded in; there is one mod and one zip now.
 
-## 0.9.21
+## 0.9.22
 
 **Updating from 0.8.8?** Sixteen new balls on Gold, Silver and Crystal: DARK
 BALL, the five Hisuian balls, SNEAK, FISHING, BOOST, BOOMRANGBALL, BOMBOMB,
@@ -20,6 +20,17 @@ AURA BALL's help with Shadow Pokemon (0.9.20). Also since 0.8.8: menus that
 look like the game's own, a no-limit item PC, safer free-ball and Rocket
 drops, TMC Extras' Living with the Land support (0.9.16), and the BALLMAKER
 profession for every player (0.9.17).
+
+**New in 0.9.22:**
+
+- **The "+" Balls take TECHNOLOGY** (Trainer Journey's skill), more for the
+  stronger ones: LULL BALL+ and AURA BALL+ need 25; FLASH, FROST, EMBER and
+  BOUNCE BALL+ need 35; SLAG BALL+ needs 50. Below that the row stays in the
+  BALL CASE and says "Needs more TECHNOLOGY." without using anything up. The
+  plain Balls need no TECHNOLOGY, and without Trainer Journey every "+" Ball
+  is open.
+
+## 0.9.21
 
 **New in 0.9.21:**
 
