@@ -10,6 +10,28 @@ zips on one release is what broke the in-launcher updater, because the
 engine caches release assets per REPO and could not tell them apart. Shop
 Events was folded in; there is one mod and one zip now.
 
+## 0.9.21
+
+**Updating from 0.8.8?** Sixteen new balls on Gold, Silver and Crystal: DARK
+BALL, the five Hisuian balls, SNEAK, FISHING, BOOST, BOOMRANGBALL, BOMBOMB,
+CHASE, STONE, MAGMA, AQUA and PLASMA BALL (see 0.9.1), plus six tactical
+Balls you make yourself, each with a "+" version, CASING SCRAP (0.9.19) and
+AURA BALL's help with Shadow Pokemon (0.9.20). Also since 0.8.8: menus that
+look like the game's own, a no-limit item PC, safer free-ball and Rocket
+drops, TMC Extras' Living with the Land support (0.9.16), and the BALLMAKER
+profession for every player (0.9.17).
+
+**New in 0.9.21:**
+
+- **CASING SCRAP only drops once you can use it**: once you have the BALL
+  CASE and, with Living with the Land on, once Kurt has opened its recipes.
+  Before that, a Ball that breaks free leaves nothing, and a Brush Ricochet
+  misfire always rolls out a BERRY.
+- **A start kit with Living with the Land**: the early BALL CASE now comes
+  with 2 RED and 2 PNK APRICORN, enough for your first POKe BALL and HEAL
+  BALL. If you already have the early case and have not met Kurt yet, the
+  Apricorns arrive on your next map.
+
 ## 0.9.20
 
 **Updating from 0.8.8?** Sixteen new balls on Gold, Silver and Crystal: DARK

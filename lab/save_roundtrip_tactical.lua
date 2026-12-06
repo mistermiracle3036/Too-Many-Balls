@@ -36,7 +36,8 @@ check(oldBack and oldBack.mods.kanto_balls.tacticalScrapOwed == nil
 local new = {
   inventory = {}, bagOrder = {}, pcItems = {},
   party = {},
-  mods = { kanto_balls = { caseGiven = true, tacticalScrapOwed = 3, tacticalBrushOwed = 2 } },
+  mods = { kanto_balls = { caseGiven = true, tacticalScrapOwed = 3, tacticalBrushOwed = 2,
+    lwlCaseGiven = true, lwlKit = { RED_APRICORN = true, PNK_APRICORN = true } } },
 }
 for i, id in ipairs(NEW) do
   new.inventory[id] = (i % 2 == 0) and 99 or 1
@@ -56,6 +57,8 @@ if back then
   end
   check(back.mods.kanto_balls.tacticalScrapOwed == 3 and back.mods.kanto_balls.tacticalBrushOwed == 2,
     "owed scrap and berries survive")
+  check(back.mods.kanto_balls.lwlKit.RED_APRICORN == true and back.mods.kanto_balls.lwlKit.PNK_APRICORN == true,
+    "start kit record survives")
   check(S.encode(back) == text, "second write is byte-identical")
 end
 print(("save_roundtrip_tactical: %d checks, %d failures"):format(checks, fails))

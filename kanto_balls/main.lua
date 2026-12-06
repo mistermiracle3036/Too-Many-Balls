@@ -78,7 +78,7 @@
 -- versioning with shop_events.)
 
 return function(mod)
-  local VERSION = "0.9.20"
+  local VERSION = "0.9.21"
   -- 0.9.1: 0.9.0 with two comments reworded for modkit's MK301 lint;
   -- 0.9.0 was pushed but never built.
   -- 0.9.0: ROUND 2, the first batch of the approved new balls
@@ -396,6 +396,10 @@ return function(mod)
   local SCRAP_ID = "CASING_SCRAP"
   local SCRAP_OWED = "tacticalScrapOwed"
   local SCRAP_CHANCE = { 35, 43, 50, 58, 65 }
+  -- Scrap drops only once the player can use it: they hold the BALL CASE and
+  -- its scrap recipes are open (with Living with the Land on, after Kurt).
+  -- Assigned below, beside lwlOn; read only at throw time.
+  local scrapUsable
   local SLAG_DEF_MIN = 100 -- same answer: "base Defense 100+"
   local MISFIRE = {
     { weight = 35, effect = "confetti" },
@@ -2104,8 +2108,9 @@ return function(mod)
         chip(battle.player, 5, "player", nil, notes)
       elseif effect == "brush" then
         notes[1] = { kind = "message", text = "The ball bounced\ninto tall grass!" }
-        -- A BERRY or a CASING SCRAP, even odds.
-        local scrap = battle.random(100) < 50
+        -- A BERRY or a CASING SCRAP, even odds; always a BERRY while the
+        -- player cannot use scrap yet.
+        local scrap = battle.random(100) < 50 and scrapUsable ~= nil and scrapUsable()
         notes[2] = { kind = "message", text = scrap and "A CASING SCRAP\nrolled out!"
           or "A loose BERRY\nrolled out!" }
         -- Pay from the quiet overworld, including after a later reload if
@@ -2209,6 +2214,7 @@ return function(mod)
       if not (type(battle) == "table" and battle.wild == true) then return end
       if not (type(p.rate) == "number" and p.rate > 0) then return end
       if type(battle.random) ~= "function" then return end
+      if not (scrapUsable and scrapUsable()) then return end
       local chance = SCRAP_CHANCE[ballmakerRank() + 1] or SCRAP_CHANCE[1]
       if battle.random(100) >= chance then return end
       mod.save:set(SCRAP_OWED, (mod.save:get(SCRAP_OWED) or 0) + 1)
@@ -3796,6 +3802,12 @@ return function(mod)
     end)
     return ok and on == true
   end
+  scrapUsable = function()
+    local save = mod.game and mod.game.save
+    if held(save, CASE_ID) <= 0 then return false end
+    if mod.save:get("caseGiven") then return true end
+    return not lwlOn()
+  end
   -- The kinds needed for each rank, and what each rank opens.
   local EARLY_NEED = {
     POKE_BALL = 0, HEAL_BALL = 0, NEST_BALL = 0, PREMIER_BALL = 0, NET_BALL = 0,
@@ -4506,13 +4518,41 @@ return function(mod)
     local EARLY_CASE_LINE = "A BALL CASE was\nput in your PACK."
     local lwlLastMap = nil
     local reportedEarlyCase = false
+    -- The Living with the Land start kit: enough Apricorns for a first POKe
+    -- BALL and HEAL BALL, given once with the early case (or, for a save that
+    -- already had the early case before this kit existed, on its next map
+    -- before Kurt). Recorded per item, so a refusal retries only what is left
+    -- and nothing is given twice. Bag first, then the PC.
+    local START_KIT = { { "RED_APRICORN", 2 }, { "PNK_APRICORN", 2 } }
+    local function giveStartKit()
+      local got = mod.save:get("lwlKit")
+      if type(got) ~= "table" then got = {} end
+      local toPc = false
+      for _, pair in ipairs(START_KIT) do
+        local item, n = pair[1], pair[2]
+        if not got[item] then
+          local ok, where = pcall(Overflow.give, mod, item, n)
+          if ok and where then
+            got[item] = true
+            toPc = toPc or where == "pc"
+          end
+        end
+      end
+      mod.save:set("lwlKit", got)
+      if toPc then mod.world:queueScript({ { "text", Overflow.LINE } }) end
+    end
+
     local function giveEarlyCase(game)
       local map = game.world and game.world.map
       local id = map and map.id
       if id == nil or id == lwlLastMap then return false end
       lwlLastMap = id
-      if mod.save:get("caseGiven") or mod.save:get("lwlCaseGiven") then return false end
+      if mod.save:get("caseGiven") then return false end
       if not lwlOn() then return false end
+      if mod.save:get("lwlCaseGiven") then
+        giveStartKit()
+        return false
+      end
       local save = game.save
       if not (save and save.inventory) then return false end
       if (save.inventory[CASE_ID] or 0) > 0 then
@@ -4528,6 +4568,7 @@ return function(mod)
       end
       mod.save:set("lwlCaseGiven", true)
       mod.world:queueScript({ { "text", EARLY_CASE_LINE } })
+      giveStartKit()
       return true
     end
     earlyCaseReset = function() lwlLastMap = nil end

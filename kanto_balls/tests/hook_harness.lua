@@ -2987,6 +2987,22 @@ do
     enterMap(rec, game, "PLAYERS_HOUSE_2F")
     enterMap(rec, game, "NEW_BARK_TOWN")
     check(game.save.inventory.BALL_CASE == 1 and #rec.queued == 1, label .. " the case was given twice")
+    -- The start kit came with the case, once.
+    check(game.save.inventory.RED_APRICORN == 2 and game.save.inventory.PNK_APRICORN == 2,
+      label .. " start kit: 2 RED + 2 PNK APRICORN with the case")
+    -- A save that had the early case before the kit existed gets it on its
+    -- next map, once; after Kurt it gets nothing.
+    local inv0 = game.save.inventory
+    inv0.RED_APRICORN, inv0.PNK_APRICORN = nil, nil
+    rec.saveStore.lwlKit = nil
+    rec.saveStore.caseGiven = true
+    enterMap(rec, game, "ROUTE_29")
+    check(inv0.RED_APRICORN == nil, label .. " start kit given after Kurt")
+    rec.saveStore.caseGiven = nil
+    enterMap(rec, game, "ROUTE_30")
+    enterMap(rec, game, "ROUTE_31")
+    check(inv0.RED_APRICORN == 2 and inv0.PNK_APRICORN == 2, label .. " start kit not given once to an older save")
+    inv0.RED_APRICORN, inv0.PNK_APRICORN = nil, nil
 
     -- C. The start set (2026-12-02): POKE, HEAL, NEST,
     -- PREMIER, NET; a POKE BALL SMITH also has FRIEND and DRIFT (design 4B).
@@ -3232,6 +3248,9 @@ do
     local emit = rec.stubs["src.mods.Runtime"].emit
     local tick = rec.stubs["src.core.Game2"].update
     local inv = game.save.inventory
+    -- The player holds the BALL CASE (Living with the Land off), so CASING
+    -- SCRAP is usable and a breakout draws once for it.
+    inv.BALL_CASE = 1
     local function battle()
       local b = {
         wild = true, turn = 0, events = {}, stages = { enemy = {} },
@@ -3572,6 +3591,30 @@ do
       t = toss(b, "POKE_BALL", {}, false, nil, 0)
       check(rec.saveStore.tacticalScrapOwed == 1, "a trainer battle leaves no scrap")
       b.wild = true
+      -- No scrap, and no draw for it, until the player can use it: without
+      -- the BALL CASE, or with Living with the Land on before Kurt.
+      local function noScrapDraw(label)
+        local draws = 0
+        b.random = function() draws = draws + 1 return 0 end
+        local before = rec.saveStore.tacticalScrapOwed
+        rec.hooks["catch.rate"](function() return false, 40 end, "POKE_BALL", b.enemy, {},
+          { battle = b, mon = b.enemy, catchRate = 40, random = b.random })
+        emit("battle.ball_thrown", { battle = b, ball = "POKE_BALL", mon = b.enemy, caught = false, rate = 40 })
+        check(draws == 0 and rec.saveStore.tacticalScrapOwed == before, label)
+      end
+      inv.BALL_CASE = nil
+      noScrapDraw("no scrap without the BALL CASE")
+      inv.BALL_CASE = 1
+      integrations.tmc_extras = { exports = { tmc_extras = { livingWithTheLand = function() return true end } } }
+      rec.saveStore.caseGiven = nil
+      noScrapDraw("no scrap before Kurt with Living with the Land on")
+      rec.saveStore.caseGiven = true
+      local drew = 0
+      b.random = function() drew = drew + 1 return 0 end
+      emit("battle.ball_thrown", { battle = b, ball = "POKE_BALL", mon = b.enemy, caught = false, rate = 40 })
+      check(drew == 1 and rec.saveStore.tacticalScrapOwed == 2, "scrap after Kurt with Living with the Land on")
+      rec.saveStore.tacticalScrapOwed = 1
+      integrations.tmc_extras, rec.saveStore.caseGiven = nil, nil
       for rank, cut in pairs({ [1] = 43, [2] = 50, [3] = 58, [4] = 65 }) do
         integrations.trainer_journey = { exports = { trainer_journey = {
           getProfession = function() return { rank = rank } end } } }
@@ -3597,6 +3640,18 @@ do
       tick(game, 0)
       check(inv.CASING_SCRAP == held + owed and rec.saveStore.tacticalScrapOwed == 0,
         "scrap paid once after battle")
+    end)
+
+    effect("Brush gives a BERRY while scrap is not usable", function()
+      local b = battle()
+      inv.BALL_CASE = nil
+      inv.BOUNCE_BALL_OC = 1
+      local scrap, berries = rec.saveStore.tacticalScrapOwed or 0, rec.saveStore.tacticalBrushOwed or 0
+      local t = forced(b, "BOUNCE_BALL_OC", 80, 0)
+      check(page(t, 3, "A loose BERRY\nrolled out!") and (rec.saveStore.tacticalScrapOwed or 0) == scrap
+        and rec.saveStore.tacticalBrushOwed == berries + 1, "Brush BERRY without the BALL CASE")
+      rec.saveStore.tacticalBrushOwed = berries
+      inv.BALL_CASE = 1
     end)
 
     effect("rank reduces only overclock risk", function()
