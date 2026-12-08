@@ -37,7 +37,12 @@ local new = {
   inventory = {}, bagOrder = {}, pcItems = {},
   party = {},
   mods = { kanto_balls = { caseGiven = true, tacticalScrapOwed = 3, tacticalBrushOwed = 2,
-    lwlCaseGiven = true, lwlKit = { RED_APRICORN = true, PNK_APRICORN = true } } },
+    lwlCaseGiven = true, lwlKit = { RED_APRICORN = true, PNK_APRICORN = true },
+    -- 0.9.29 Kurt's shelf: today's stock, one sold.
+    kurtStock = { day = 7, items = {
+      { id = "LEVEL_BALL", price = 1500, sold = 1 }, { id = "MOON_BALL", price = 1500 },
+      { id = "FAST_BALL", price = 1500 }, { id = "CRADLE_BALL", price = 3500 } } } } },
+  player = { money = 12345 },
 }
 for i, id in ipairs(NEW) do
   new.inventory[id] = (i % 2 == 0) and 99 or 1
@@ -59,6 +64,10 @@ if back then
     "owed scrap and berries survive")
   check(back.mods.kanto_balls.lwlKit.RED_APRICORN == true and back.mods.kanto_balls.lwlKit.PNK_APRICORN == true,
     "start kit record survives")
+  local ks = back.mods.kanto_balls.kurtStock
+  check(ks and ks.day == 7 and #ks.items == 4 and ks.items[1].sold == 1 and ks.items[2].sold == nil
+      and ks.items[4].id == "CRADLE_BALL" and ks.items[4].price == 3500, "Kurt's stock survives in order")
+  check(back.player.money == 12345, "money survives a re-shell fee")
   check(S.encode(back) == text, "second write is byte-identical")
 end
 print(("save_roundtrip_tactical: %d checks, %d failures"):format(checks, fails))

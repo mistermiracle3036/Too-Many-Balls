@@ -2667,6 +2667,160 @@ do
   end
 end
 
+------------------------------------------------------- KURT'S BENCH
+-- 0.9.29 (REQUESTS 1603, developer via the Desk 2026-12-08): RE-SHELL from
+-- the case anywhere, only into a held Ball, the Ball used up + 500P, never
+-- an egg; BUY BALLS only in KURTS_HOUSE, 3 of Kurt's seven at 1500P + 1
+-- rarer, refilled at the daily reset.  SAVE TEST: nothing is spent on a
+-- refusal; the old Ball never comes back.
+do
+  local label = "kurt bench"
+  local ok, err, rec = loadMod(2, { cheap_balls = false, canon_balls = true },
+    nil, "crystal", "crystal")
+  check(ok, label .. " entry chunk -> " .. tostring(err))
+  if ok then
+    local items = rec.registries.items or {}
+    local game = fakeGame()
+    rec.modGame = game
+    for id in pairs(items) do game.data.items[id] = { id = id, price = 1, name = items[id].name } end
+    for _, id in ipairs({ "LEVEL_BALL", "LURE_BALL", "MOON_BALL", "FRIEND_BALL",
+        "LOVE_BALL", "HEAVY_BALL", "FAST_BALL", "POKE_BALL", "PARK_BALL" }) do
+      game.data.items[id] = { id = id, name = (id:gsub("_", " ")) }
+    end
+    for _, fn in ipairs(rec.events["game.ready"] or {}) do pcheck(label .. " ready", fn, { game = game }) end
+    local Bag_ = rec.stubs["src.inventory.Bag"]
+    local realPocket = Bag_.pocketOf
+    Bag_.pocketOf = function(id) return tostring(id):find("_BALL$") and "BALL" or "ITEM" end
+    local newFn = rec.registries.screens and rec.registries.screens.KbBallCase
+    newFn = newFn and (newFn.new or newFn)
+    check(type(newFn) == "function", label .. " no KbBallCase screen")
+    if type(newFn) == "function" then
+      local save = game.save
+      save.player = { money = 1000 }
+      save.inventory.HEAVY_BALL = 1
+      save.inventory.PARK_BALL = 5
+      save.party = {
+        { species = "SLOWPOKE", nickname = "SLOWPOKE", caughtBall = "POKE_BALL" },
+        { species = "TOGEPI", isEgg = true },
+      }
+      local function kinds(s)
+        local k = {}
+        for _, r in ipairs(s:rows()) do k[r.kind] = true end
+        return k
+      end
+      -- Anywhere: RE-SHELL yes, BUY BALLS no.
+      game.world.map = { id = "AZALEA_TOWN" }
+      local s = newFn(game)
+      local k = kinds(s)
+      check(k.reshell and not k.buy, label .. " RE-SHELL not anywhere, or BUY outside Kurt's")
+      game.world.map = { id = "KURTS_HOUSE" }
+      check(kinds(newFn(game)).buy, label .. " BUY BALLS missing in KURTS_HOUSE")
+
+      -- Pokemon list skips the egg; Ball list = held Balls, not its own, no PARK.
+      s:enter({ kind = "mon" })
+      local mons = s:rows()
+      check(#mons == 2 and mons[1].kind == "mon" and mons[1].slot == 1,
+        label .. " Pokemon list wrong (egg listed?)")
+      local shells = s:shellChoices(save.party[1])
+      check(#shells == 1 and shells[1] == "HEAVY_BALL", label .. " shell choices wrong: "
+        .. table.concat(shells, ","))
+
+      -- Not enough money: nothing spent, ball kept.
+      save.player.money = 499
+      s:reshell(1, "HEAVY_BALL")
+      check(save.inventory.HEAVY_BALL == 1 and save.player.money == 499
+          and save.party[1].caughtBall == "POKE_BALL", label .. " short of money still spent")
+      -- Paid: the Ball and 500P go, the mark moves, no POKE BALL back.
+      save.player.money = 1000
+      s.message, s.pages = nil, nil
+      s:reshell(1, "HEAVY_BALL")
+      check(save.party[1].caughtBall == "HEAVY_BALL", label .. " mark did not move")
+      check(save.inventory.HEAVY_BALL == nil and save.player.money == 500,
+        label .. " did not take the Ball and 500P")
+      check((save.inventory.POKE_BALL or 0) == 0, label .. " the old Ball came back")
+      check(s.message and s.message[1] == "New shell, same" and s.pages and #s.pages == 1
+          and s.pages[1][2] == "right on the lid.", label .. " approved R1/R2 not shown")
+      -- A Ball no longer held: refused, nothing spent.
+      s:reshell(1, "HEAVY_BALL")
+      check(save.player.money == 500, label .. " re-shelled with no Ball held")
+      -- An egg is never re-shelled.
+      save.inventory.LURE_BALL = 1
+      s:reshell(2, "LURE_BALL")
+      check(save.inventory.LURE_BALL == 1 and save.party[2].caughtBall == nil,
+        label .. " re-shelled an egg")
+
+      -- Stock: 3 distinct of the seven at 1500 + 1 rarer at its price.
+      save.dailyReset = { remaining = 1, day = 5 }
+      local stock = rec.exports._kurtStock(save)
+      local seven = { LEVEL_BALL = 1, LURE_BALL = 1, MOON_BALL = 1, FRIEND_BALL = 1,
+        LOVE_BALL = 1, HEAVY_BALL = 1, FAST_BALL = 1 }
+      local rare = { KECLEON_BALL = 2500, SNARE_BALL = 2500, CATALYST_BALL = 2500, CRADLE_BALL = 3500 }
+      local seen, nSeven = {}, 0
+      for i, it in ipairs(stock.items) do
+        if i <= 3 then
+          check(seven[it.id] and it.price == 1500 and not seen[it.id],
+            label .. " Apricorn slot wrong: " .. tostring(it.id))
+          nSeven = nSeven + 1
+        else
+          check(rare[it.id] == it.price, label .. " rarer slot wrong: " .. tostring(it.id))
+        end
+        seen[it.id] = true
+      end
+      check(#stock.items == 4 and nSeven == 3, label .. " stock is not 3 + 1")
+      -- Same day: same stock.  Buy one; it sells out; money short refuses.
+      check(rec.exports._kurtStock(save).items[1].id == stock.items[1].id, label .. " stock redrawn same day")
+      s:enter({ kind = "buy" })
+      local first = stock.items[1]
+      save.player.money = 1499
+      s:buy(first)
+      check((save.inventory[first.id] or 0) == (first.id == "LURE_BALL" and 1 or 0)
+          and save.player.money == 1499, label .. " short of money still bought")
+      save.player.money = 2000
+      local had = save.inventory[first.id] or 0
+      s:buy(first)
+      check(save.inventory[first.id] == had + 1 and save.player.money == 500,
+        label .. " buy did not take 1500P for one Ball")
+      local listed = false
+      for _, r in ipairs(s:rows()) do if r.id == first.id then listed = true end end
+      check(not listed, label .. " a sold Ball is still on the shelf")
+      save.player.money = 2000
+      s:buy(first)
+      check(save.player.money == 2000, label .. " sold the same Ball twice")
+      -- Full pocket: refused, nothing spent.
+      local realAdd = Bag_.add
+      Bag_.add = function() return false end
+      local second = stock.items[2]
+      s:buy(second)
+      Bag_.add = realAdd
+      check(save.player.money == 2000, label .. " a full pocket still charged")
+      -- Next day: a fresh stock with nothing sold.
+      save.dailyReset.day = 6
+      local fresh = rec.exports._kurtStock(save)
+      local anySold = false
+      for _, it in ipairs(fresh.items) do if it.sold then anySold = true end end
+      check(fresh.day == 6 and not anySold, label .. " stock did not refill on a new day")
+      -- Shelf opens with the approved K1/K2.
+      local s2 = newFn(game)
+      for i, r in ipairs(s2:rows()) do if r.kind == "buy" then s2.index = i end end
+      _G.__PRESS = "a"
+      pcheck(label .. " press BUY", s2.update, s2)
+      _G.__PRESS = nil
+      check(s2.sub and s2.sub.kind == "buy" and s2.message and s2.message[1] == "KURT's shelf:"
+          and s2.message[2] == "made by hand." and s2.pages and s2.pages[1][1] == "New stock"
+          and s2.pages[1][2] == "comes each day.", label .. " K1/K2 not shown on opening the shelf")
+      -- Every bench page fits the text box: 18 columns, 2 lines.
+      for _, line in ipairs({ "New shell, same", "old partner.", "Your SEALS stay",
+          "right on the lid.", "KURT's shelf:", "made by hand.", "New stock", "comes each day.",
+          "Move a POKeMON to", "another BALL.", "KURT's own BALLS,", "new each day.",
+          "Uses up the BALL", "and 500P.", "You have no other", "BALL to use.",
+          "You don't have", "enough money.", "Sold out today.", "Re-shell it?" }) do
+        check(#line <= 18, label .. " line over 18: " .. line)
+      end
+    end
+    Bag_.pocketOf = realPocket
+  end
+end
+
 ------------------------------------------------------- DARK BALL CLEANSE
 -- 0.9.8 (2026-11-30): Kurt teaches the cleanse once
 -- (1 DARK -> 1 ULTRA), then a hidden BALL CASE row does it.  Leans: catch

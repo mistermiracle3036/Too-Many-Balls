@@ -10,7 +10,7 @@ zips on one release is what broke the in-launcher updater, because the
 engine caches release assets per REPO and could not tell them apart. Shop
 Events was folded in; there is one mod and one zip now.
 
-## 0.9.28
+## 0.9.29
 
 **Updating from 0.8.8?** Too Many Balls now runs on Emerald too (0.9.23).
 Seventeen new balls on Gold, Silver and Crystal: SPORT BALL, DARK
@@ -23,7 +23,17 @@ a no-limit item PC, safer free-ball and Rocket drops, TMC Extras' Living
 with the Land support (0.9.16), and the BALLMAKER profession for every
 player (0.9.17).
 
-**New in 0.9.28:**
+**New in 0.9.29:**
+
+- **RE-SHELL.** From the BALL CASE, anywhere: move a party Pokemon into
+  another Ball you are carrying. It costs that Ball and 500P; the old Ball
+  is used up. Seals stay on.
+- **KURT's shelf.** Open the BALL CASE inside Kurt's house and choose BUY
+  BALLS: each day three of his Apricorn Balls at 1500P and one rarer Ball
+  (KECLEON, SNARE, CATALYST at 2500P or CRADLE at 3500P). One of each, new
+  stock every day.
+
+**Also new (0.9.28):**
 
 - **SPORT BALL.** After every Bug-Catching Contest, win or lose, the
   officer hands you 5 SPORT BALLS to keep. They catch at 1.5x anywhere.

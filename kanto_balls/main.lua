@@ -78,7 +78,7 @@
 -- versioning with shop_events.)
 
 return function(mod)
-  local VERSION = "0.9.28"
+  local VERSION = "0.9.29"
   -- 0.9.1: 0.9.0 with two comments reworded for modkit's MK301 lint;
   -- 0.9.0 was pushed but never built.
   -- 0.9.0: ROUND 2, the first batch of the approved new balls
@@ -4259,7 +4259,172 @@ return function(mod)
     end
 
     function Case.rowKey(row)
-      return row and (row.recipe and row.recipe.id or row.kind)
+      if not row then return nil end
+      if row.recipe then return row.recipe.id end
+      return row.kind .. ":" .. tostring(row.id or row.slot or "")
+    end
+
+    ------------------------------------------------------------------
+    -- 0.9.29 KURT'S BENCH (REQUESTS 1603; developer via the Desk
+    -- 2026-12-08 -- every answer here is theirs and LOCKED; design note in
+    -- exchange/inbox/gemini-work-orders-2026-12-02/too_much_balls-v0.1.md):
+    --   RE-SHELL   from the case ANYWHERE; only into a Ball you HOLD; costs
+    --              that Ball (used up) + 500P; the old Ball is recycled,
+    --              never returned (no cloning); never an egg.  Writes
+    --              mon.caughtBall, the field Seals and Pokeball Colors read.
+    --   BUY BALLS  only inside KURTS_HOUSE.  Each day 3 of Kurt's seven
+    --              Apricorn Balls at 1500P, 1 of each, plus 1 of KECLEON /
+    --              SNARE / CATALYST 2500P or CRADLE 3500P.  Refills at the
+    --              engine's daily reset (save.dailyReset.day, the stamp the
+    --              fruit trees use).
+    -- Both texts are the approved ones, no speaker (Kurt may be across
+    -- the room, and the people check wants a speaker beside you).
+    ------------------------------------------------------------------
+    local RESHELL_FEE = 500
+    local KURT_SEVEN = { "LEVEL_BALL", "LURE_BALL", "MOON_BALL", "FRIEND_BALL",
+                         "LOVE_BALL", "HEAVY_BALL", "FAST_BALL" }
+    local KURT_SEVEN_PRICE = 1500
+    local KURT_RARE = { { "KECLEON_BALL", 2500 }, { "SNARE_BALL", 2500 },
+                        { "CATALYST_BALL", 2500 }, { "CRADLE_BALL", 3500 } }
+    local STOCK_KEY = "kurtStock"
+    -- PARK BALLS are the contest's own and go back at the gate.
+    local NO_RESHELL = { PARK_BALL = true }
+    Case.RESHELL_DONE = { { "New shell, same", "old partner." },
+                          { "Your SEALS stay", "right on the lid." } }
+    Case.SHELF_OPEN = { { "KURT's shelf:", "made by hand." },
+                        { "New stock", "comes each day." } }
+
+    local function moneyOf(save)
+      local p = save and save.player
+      return (p and type(p.money) == "number") and p.money or 0
+    end
+
+    local function stockRand(n)
+      if love and love.math and love.math.random then return love.math.random(n) end
+      return math.random(n)
+    end
+
+    -- Today's stock; a new engine day draws a fresh one.  No stamp yet
+    -- (a save that never crossed a reset) keeps whatever was drawn.
+    local function kurtStock(save)
+      local t = save and save.dailyReset
+      local day = type(t) == "table" and t.day or nil
+      local s = mod.save:get(STOCK_KEY)
+      if type(s) == "table" and type(s.items) == "table"
+          and (day == nil or s.day == day) then
+        return s
+      end
+      local pool = {}
+      for i, id in ipairs(KURT_SEVEN) do pool[i] = id end
+      local items = {}
+      for _ = 1, 3 do
+        items[#items + 1] = { id = table.remove(pool, stockRand(#pool)),
+                              price = KURT_SEVEN_PRICE }
+      end
+      local r = KURT_RARE[stockRand(#KURT_RARE)]
+      items[#items + 1] = { id = r[1], price = r[2] }
+      s = { day = day, items = items }
+      mod.save:set(STOCK_KEY, s)
+      return s
+    end
+    mod.exports._kurtStock = kurtStock  -- tests/hook_harness.lua
+
+    local function inKurtsHouse(game)
+      local w = game and game.world
+      if w and w.overworld then w = w:overworld() or w end
+      return w and w.map and w.map.id == "KURTS_HOUSE" or false
+    end
+
+    function Case:itemName(id)
+      local def = self.data and self.data.items and self.data.items[id]
+      return (def and def.name) or (tostring(id):gsub("_", " "))
+    end
+
+    function Case:say(pages)
+      self.message = pages[1]
+      self.pages = {}
+      for i = 2, #pages do self.pages[#self.pages + 1] = pages[i] end
+    end
+
+    function Case:enter(sub)
+      self.sub = sub
+      self.index, self.scroll, self.lastRows = 1, 0, nil
+    end
+
+    -- The Balls this Pokemon could move into: held, in the BALL pocket,
+    -- not its own Ball, never a PARK BALL.  Sorted by name.
+    function Case:shellChoices(mon)
+      local out = {}
+      for id, n in pairs((self.save and self.save.inventory) or {}) do
+        if type(n) == "number" and n > 0 and not NO_RESHELL[id]
+            and id ~= (mon and mon.caughtBall) then
+          local ok, pocket = pcall(Bag.pocketOf, id, self.data)
+          if ok and pocket == "BALL" then out[#out + 1] = id end
+        end
+      end
+      table.sort(out, function(a, b) return self:itemName(a) < self:itemName(b) end)
+      return out
+    end
+
+    function Case:reshell(slot, ball)
+      local mon = self.save and self.save.party and self.save.party[slot]
+      if not mon or mon.isEgg then return self:say({ { "It can't be", "moved." } }) end
+      if held(self.save, ball) < 1 then
+        return self:say({ { "You need a", self:itemName(ball) .. "." } })
+      end
+      if moneyOf(self.save) < RESHELL_FEE then
+        return self:say({ { "You don't have", "enough money." } })
+      end
+      Bag.remove(self.save, ball, 1, self.data)
+      self.save.player.money = moneyOf(self.save) - RESHELL_FEE
+      mon.caughtBall = ball
+      self:enter(nil)
+      self:say(Case.RESHELL_DONE)
+    end
+
+    function Case:buy(entry)
+      if not entry or (entry.sold or 0) >= 1 then return end
+      if moneyOf(self.save) < entry.price then
+        return self:say({ { "You don't have", "enough money." } })
+      end
+      if not Bag.add(self.save, entry.id, 1, self.data) then
+        return self:say({ { "No room for it." } })
+      end
+      self.save.player.money = moneyOf(self.save) - entry.price
+      local s = kurtStock(self.save)
+      for _, it in ipairs(s.items) do
+        if it.id == entry.id then it.sold = 1 end
+      end
+      mod.save:set(STOCK_KEY, s)
+      self:say({ { "Bought a", self:itemName(entry.id) .. "!" } })
+    end
+
+    function Case:subRows()
+      local rows = {}
+      local sub = self.sub
+      if sub.kind == "mon" then
+        for i, mon in ipairs((self.save and self.save.party) or {}) do
+          if not mon.isEgg then
+            rows[#rows + 1] = { kind = "mon", slot = i,
+              label = tostring(mon.nickname or mon.name or mon.species or "?") }
+          end
+        end
+      elseif sub.kind == "ball" then
+        local mon = self.save.party[sub.slot]
+        for _, id in ipairs(self:shellChoices(mon)) do
+          rows[#rows + 1] = { kind = "shell", id = id, label = self:itemName(id) }
+        end
+      elseif sub.kind == "buy" then
+        for _, it in ipairs(kurtStock(self.save).items) do
+          if (it.sold or 0) < 1 and self.data and self.data.items
+              and self.data.items[it.id] then
+            rows[#rows + 1] = { kind = "stock", id = it.id, entry = it,
+                                label = self:itemName(it.id) }
+          end
+        end
+      end
+      rows[#rows + 1] = { kind = "back", label = "CANCEL" }
+      return rows
     end
 
     function Case.new(game)
@@ -4279,6 +4444,20 @@ return function(mod)
     function Case:rows()
       local selectedKey = self.lastRows and Case.rowKey(self.lastRows[self.index])
       local rows = {}
+      if self.sub then
+        rows = self:subRows()
+        if selectedKey then
+          for i, row in ipairs(rows) do
+            if Case.rowKey(row) == selectedKey then self.index = i break end
+          end
+        end
+        self.index = math.max(1, math.min(self.index, #rows))
+        self.lastRows = rows
+        self.scroll = math.max(0, math.min(self.scroll, #rows - 4))
+        if self.index <= self.scroll then self.scroll = self.index - 1 end
+        if self.index > self.scroll + 4 then self.scroll = self.index - 4 end
+        return rows
+      end
       for _, recipe in ipairs(RECIPES) do
         -- Read the LIVE screen save every build: unlocks earned in this
         -- session appear immediately.  Locked recipes are hidden rather
@@ -4287,6 +4466,10 @@ return function(mod)
           rows[#rows + 1] = { kind = "recipe", label = recipe.label,
                               recipe = recipe }
         end
+      end
+      rows[#rows + 1] = { kind = "reshell", label = "RE-SHELL" }
+      if inKurtsHouse(self.game) then
+        rows[#rows + 1] = { kind = "buy", label = "BUY BALLS" }
       end
       rows[#rows + 1] = { kind = "stow", label = "STOW ALL" }
       rows[#rows + 1] = { kind = "take",
@@ -4354,7 +4537,8 @@ return function(mod)
       -- screen does it: read the result, then carry on.
       if self.message then
         if input:wasPressed("a") or input:wasPressed("b") then
-          self.message = nil
+          -- 0.9.29: a reply can run to more than one page (the bench's).
+          self.message = self.pages and table.remove(self.pages, 1) or nil
         end
         return
       end
@@ -4370,7 +4554,9 @@ return function(mod)
           self.confirm = nil
         elseif input:wasPressed("a") then
           self.confirm = nil
-          if c.choice == 1 then self:make(c.recipe) end
+          if c.choice == 1 then
+            if c.yes then c.yes() else self:make(c.recipe) end
+          end
         end
         return
       end
@@ -4381,13 +4567,48 @@ return function(mod)
       elseif input:wasPressed("up") then
         self.index = math.max(1, self.index - 1)
       elseif input:wasPressed("b") then
-        self:close()
+        if self.sub then
+          -- B from the Ball list goes back to the Pokemon list.
+          if self.sub.kind == "ball" then self:enter({ kind = "mon" })
+          else self:enter(nil) end
+        else
+          self:close()
+        end
       elseif input:wasPressed("a") then
         local row = rows[self.index]
         if not row then return end
 
         if row.kind == "cancel" then
           return self:close()
+
+        elseif row.kind == "back" then
+          if self.sub and self.sub.kind == "ball" then self:enter({ kind = "mon" })
+          else self:enter(nil) end
+
+        elseif row.kind == "reshell" then
+          self:enter({ kind = "mon" })
+
+        elseif row.kind == "buy" then
+          self:enter({ kind = "buy" })
+          self:say(Case.SHELF_OPEN)
+
+        elseif row.kind == "mon" then
+          local mon = self.save.party[row.slot]
+          if #self:shellChoices(mon) == 0 then
+            self:say({ { "You have no other", "BALL to use." } })
+          else
+            self:enter({ kind = "ball", slot = row.slot })
+          end
+
+        elseif row.kind == "shell" then
+          local slot, ball = self.sub.slot, row.id
+          self.confirm = { choice = 1, prompt = "Re-shell it?",
+            yes = function() self:reshell(slot, ball) end }
+
+        elseif row.kind == "stock" then
+          local entry = row.entry
+          self.confirm = { choice = 1, prompt = "Buy it?",
+            yes = function() self:buy(entry) end }
 
         elseif row.kind == "recipe" then
           -- Ask only when it can be made; otherwise craft() refuses
@@ -4524,12 +4745,38 @@ return function(mod)
       elseif row.kind == "take" then
         Chrome.print("IN CASE " .. tostring(countStored(stowedBalls())), 1, 11)
         detail = { "Returns what fits", "to the PACK." }
+      elseif row.kind == "reshell" then
+        detail = { "Move a POKeMON to", "another BALL." }
+      elseif row.kind == "buy" then
+        detail = { "KURT's own BALLS,", "new each day." }
+      elseif row.kind == "mon" then
+        local mon = self.save.party[row.slot]
+        local now = mon and mon.caughtBall
+        if now then Chrome.print("IN " .. self:itemName(now), 1, 11) end
+        detail = { "Pick a POKeMON." }
+      elseif row.kind == "shell" then
+        Chrome.print("FEE " .. tostring(RESHELL_FEE) .. "P", 1, 10)
+        Chrome.print("HAVE " .. tostring(moneyOf(self.save)) .. "P", 1, 11)
+        detail = { "Uses up the BALL", "and 500P." }
+      elseif row.kind == "stock" then
+        Chrome.print("PRICE " .. tostring(row.entry.price) .. "P", 1, 10)
+        Chrome.print("HAVE " .. tostring(moneyOf(self.save)) .. "P", 1, 11)
+        detail = {}
+        local text = BALL_DESC[row.id]
+        if not text then
+          local def = self.data and self.data.items and self.data.items[row.id]
+          local d = def and def.description
+          if type(d) == "string" then text = d:gsub("<NEXT>", "\n"):gsub("\195\169", "e") end
+        end
+        for line in (text or ""):gmatch("[^\n]+") do detail[#detail + 1] = line end
+      elseif row.kind == "back" and self.sub and self.sub.kind == "buy" and #rows == 1 then
+        detail = { "Sold out today." }
       else
         detail = {}
       end
 
       Chrome.box(0, 12, 20, 6)
-      local lines = (self.confirm and { "Make this ball?" })
+      local lines = (self.confirm and { self.confirm.prompt or "Make this ball?" })
         or self.message or detail
       for i = 1, math.min(2, #lines) do
         Chrome.print(lines[i], 1, 12 + i * 2)
