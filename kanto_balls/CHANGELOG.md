@@ -10,6 +10,26 @@ zips on one release is what broke the in-launcher updater, because the
 engine caches release assets per REPO and could not tell them apart. Shop
 Events was folded in; there is one mod and one zip now.
 
+## 0.9.24
+
+**Updating from 0.8.8?** Too Many Balls now runs on Emerald too (0.9.23).
+Sixteen new balls on Gold, Silver and Crystal: DARK
+BALL, the five Hisuian balls, SNEAK, FISHING, BOOST, BOOMRANGBALL, BOMBOMB,
+CHASE, STONE, MAGMA, AQUA and PLASMA BALL (see 0.9.1), plus six tactical
+Balls you make yourself, each with a "+" version, CASING SCRAP (0.9.19) and
+AURA BALL's help with Shadow Pokemon (0.9.20). The "+" Balls take
+TECHNOLOGY (0.9.22). Also since 0.8.8: menus that look like the game's own,
+a no-limit item PC, safer free-ball and Rocket drops, TMC Extras' Living
+with the Land support (0.9.16), and the BALLMAKER profession for every
+player (0.9.17).
+
+**New in 0.9.24:**
+
+- **Kurt opens the apricorn orchard late, too.** If he gave you the BALL
+  CASE while Living with the Land was off, turning it on later left Apricorn
+  Farm's plots saying to ask Kurt, forever. Now any later talk with him opens
+  them.
+
 ## 0.9.23
 
 **Updating from 0.8.8?** Too Many Balls now runs on Emerald too (see below).

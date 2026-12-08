@@ -78,7 +78,7 @@
 -- versioning with shop_events.)
 
 return function(mod)
-  local VERSION = "0.9.23"
+  local VERSION = "0.9.24"
   -- 0.9.1: 0.9.0 with two comments reworded for modkit's MK301 lint;
   -- 0.9.0 was pushed but never built.
   -- 0.9.0: ROUND 2, the first batch of the approved new balls
@@ -4888,6 +4888,14 @@ return function(mod)
         -- share pendingCoda.  Gen 2 scripts have no yes/no, so carrying
         -- a DARK BALL to him is the ask.
         local save = mod.game and mod.game.save
+        -- 0.9.24 (REQUESTS 1934 #2): a case handed over with Living with the
+        -- Land OFF never wrote the orchard key, so turning the mode on later
+        -- left Apricorn Farm's plots saying "Ask KURT" forever.  Any later
+        -- talk with him opens them, as his handover would have.
+        if save then
+          save.recipeUnlocks = type(save.recipeUnlocks) == "table" and save.recipeUnlocks or {}
+          save.recipeUnlocks[ORCHARD_KEY] = true
+        end
         local unlocks = save and save.recipeUnlocks
         if GEN2 and save and not (type(unlocks) == "table" and unlocks[CLEANSE_KEY]) then
           local where = cleanseOneDarkBall(save)

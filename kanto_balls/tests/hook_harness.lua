@@ -3098,6 +3098,21 @@ do
     -- F. Mode switched off later: today's rows exactly.
     modeOn = false
     check(rowIds(newFn, game) == TODAY, label .. " mode switched off kept early rows")
+
+    -- F2. (REQUESTS 1934 #2) A case handed over with the mode off left no
+    -- orchard key; any later completed talk with Kurt opens it.
+    modeOn = true
+    game.save.recipeUnlocks["kanto_balls:orchard"] = nil
+    for _, fn in ipairs(rec.events["script.started"] or {}) do
+      pcheck(label .. " Kurt again start", fn, { ctx = { scriptKey = KURT } })
+    end
+    for _, fn in ipairs(rec.events["script.ended"] or {}) do
+      pcheck(label .. " Kurt again end", fn, { ctx = { scriptKey = KURT }, completed = true })
+    end
+    check(game.save.recipeUnlocks["kanto_balls:orchard"] == true,
+      label .. " a later Kurt talk did not open the orchard (1934 #2)")
+    check(inv.BALL_CASE == 1, label .. " a later Kurt talk handed over a second case")
+    modeOn = false
   end
 
   -- G. A full key pocket: no case, reported once, tried again next map; a
