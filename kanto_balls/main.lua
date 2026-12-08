@@ -78,7 +78,7 @@
 -- versioning with shop_events.)
 
 return function(mod)
-  local VERSION = "0.9.25"
+  local VERSION = "0.9.26"
   -- 0.9.1: 0.9.0 with two comments reworded for modkit's MK301 lint;
   -- 0.9.0 was pushed but never built.
   -- 0.9.0: ROUND 2, the first batch of the approved new balls
@@ -400,6 +400,12 @@ return function(mod)
   -- that breaks free may leave one; the chance rises with BALLMAKER rank
   -- (index = rank + 1). Owed scrap is paid from the quiet overworld.
   local SCRAP_ID = "CASING_SCRAP"
+  -- OVERCLOCK CASING (0.9.26, REQUESTS 1836; developer via the Desk,
+  -- overclock-casing-1836: "B: Counts as scrap, 400P"). Bought at Civic
+  -- Zoning's Silph desk; one counts as one CASING SCRAP in any recipe.
+  -- Recipes, "+" power, misfire odds and free scrap are unchanged. A craft
+  -- spends free scrap first and bought casings only for the rest.
+  local OC_CASING_ID = "OVERCLOCK_CASING"
   local SCRAP_OWED = "tacticalScrapOwed"
   local SCRAP_CHANCE = { 35, 43, 50, 58, 65 }
   -- Scrap drops only once the player can use it: they hold the BALL CASE and
@@ -3765,10 +3771,23 @@ return function(mod)
 
   -- How many of `id` the bag holds.  save.inventory is a flat id->count
   -- map on both generations.
-  local function held(save, id)
+  local function rawHeld(save, id)
     local inv = save and save.inventory
     local n = inv and inv[id]
     return (type(n) == "number" and n) or 0
+  end
+  -- CASING SCRAP counts the OVERCLOCK CASINGS too (see OC_CASING_ID).
+  local function held(save, id)
+    if id == SCRAP_ID then return rawHeld(save, SCRAP_ID) + rawHeld(save, OC_CASING_ID) end
+    return rawHeld(save, id)
+  end
+  -- Spend one recipe input. Scrap comes out of CASING SCRAP first, then
+  -- OVERCLOCK CASING for whatever is left.
+  local function takeInput(save, id, need)
+    if id ~= SCRAP_ID then return Bag.remove(save, id, need) end
+    local fromScrap = math.min(rawHeld(save, SCRAP_ID), need)
+    if fromScrap > 0 then Bag.remove(save, SCRAP_ID, fromScrap) end
+    if need - fromScrap > 0 then Bag.remove(save, OC_CASING_ID, need - fromScrap) end
   end
 
   ----------------------------------------------------------------------
@@ -3976,7 +3995,7 @@ return function(mod)
     if not canCraft(save, recipe) then return false, "need more" end
     if Bag.add(save, recipe.id, 1, data) then
       for id, need in pairs(recipe.inputs) do
-        Bag.remove(save, id, need)
+        takeInput(save, id, need)
       end
       return true
     end
@@ -4009,7 +4028,7 @@ return function(mod)
     local snap = { inventory = copy(save.inventory), bagOrder = copy(save.bagOrder),
                    bagStacks = copy(save.bagStacks) }
     for id, need in pairs(recipe.inputs) do
-      Bag.remove(save, id, need)
+      takeInput(save, id, need)
     end
     if Bag.add(save, recipe.id, 1, data) then return true end
     -- IN PLACE: screens and callers hold these very tables.
@@ -4158,6 +4177,15 @@ return function(mod)
     mod.content.items:register(SCRAP_ID, {
       id = SCRAP_ID, name = "CASING SCRAP", price = 0, tossable = true,
       description = "A cracked shell\nfor the BALL CASE.",
+    })
+    -- OVERCLOCK CASING: sold by Civic Zoning (Silph, Azalea), never on our
+    -- shelves. Names per the Desk: OC CASING in 12 columns, OVERCLK CASING
+    -- for TMC Extras' 14 (its NAMES.SPELL), fullName for the rest
+    -- (exchange/decisions/2026-12-07-full-names-everywhere.md).
+    mod.content.items:register(OC_CASING_ID, {
+      id = OC_CASING_ID, name = "OC CASING", price = 400, tossable = true,
+      description = "A Silph casing\nfor BALL crafts.",
+      fullName = "OVERCLOCK CASING",
     })
 
     ------------------------------------------------------------------

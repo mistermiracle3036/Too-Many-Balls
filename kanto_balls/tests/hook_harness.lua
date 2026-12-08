@@ -526,7 +526,7 @@ for _, gen in ipairs({ 1, 2 }) do
           local def = game.data.items[id]
           -- CASING SCRAP is an ordinary ITEM (no stamp: nil reads as ITEM).
           local want = (id == "BALL_CASE") and "KEY_ITEM" or "BALL"
-          if id == "CASING_SCRAP" then want = nil end
+          if id == "CASING_SCRAP" or id == "OVERCLOCK_CASING" then want = nil end
           check(def.pocket == want,
             ("%s %s pocket=%s want %s")
               :format(label, id, tostring(def.pocket), want))
@@ -3233,6 +3233,30 @@ do
     s6:make(byId.SLAG_BALL_OC)
     check(inv6.SLAG_BALL_OC == 1 and (inv6.CASING_SCRAP or 0) == 0 and (inv6.BLK_APRICORN or 0) == 0
       and (inv6.HARD_STONE or 0) == 0, label .. " SLAG BALL+ craft")
+    -- OVERCLOCK CASING (REQUESTS 1836): one counts as one CASING SCRAP; free
+    -- scrap is spent first; short by one, nothing is taken.
+    local oc = rec6.registries.items.OVERCLOCK_CASING
+    check(oc and oc.name == "OC CASING" and oc.fullName == "OVERCLOCK CASING" and oc.price == 400
+      and #oc.name <= 12, label .. " OVERCLOCK CASING record")
+    if oc then
+      local f1, f2 = oc.description:match("^([^\n]+)\n([^\n]+)$")
+      check(f1 and #f1 <= 18 and #f2 <= 18, label .. " OVERCLOCK CASING description")
+    end
+    local before = inv6.SLAG_BALL_OC or 0
+    inv6.BLK_APRICORN, inv6.HARD_STONE, inv6.CASING_SCRAP, inv6.OVERCLOCK_CASING = 1, 1, 1, 3
+    s6:make(byId.SLAG_BALL_OC)
+    check(inv6.SLAG_BALL_OC == before + 1 and (inv6.CASING_SCRAP or 0) == 0
+      and inv6.OVERCLOCK_CASING == 2, label .. " a casing did not stand in for scrap, scrap first")
+    inv6.BLK_APRICORN, inv6.HARD_STONE, inv6.CASING_SCRAP, inv6.OVERCLOCK_CASING = 1, 1, nil, 2
+    s6:make(byId.SLAG_BALL_OC)
+    check(inv6.SLAG_BALL_OC == before + 2 and (inv6.OVERCLOCK_CASING or 0) == 0,
+      label .. " two casings did not make a SLAG BALL+")
+    inv6.BLK_APRICORN, inv6.HARD_STONE, inv6.CASING_SCRAP, inv6.OVERCLOCK_CASING = 1, 1, nil, 1
+    s6:make(byId.SLAG_BALL_OC)
+    check(inv6.SLAG_BALL_OC == before + 2 and inv6.OVERCLOCK_CASING == 1 and inv6.BLK_APRICORN == 1
+      and inv6.HARD_STONE == 1, label .. " one casing short still took something")
+    inv6.BLK_APRICORN, inv6.HARD_STONE, inv6.OVERCLOCK_CASING = nil, nil, nil
+    inv6.SLAG_BALL_OC = before   -- later checks count from here
     -- TECHNOLOGY by strength: each "+" row stays listed, refuses below its
     -- level with "Needs more / TECHNOLOGY." and takes nothing; plain rows and
     -- a Journey with no number never refuse.

@@ -10,7 +10,7 @@ zips on one release is what broke the in-launcher updater, because the
 engine caches release assets per REPO and could not tell them apart. Shop
 Events was folded in; there is one mod and one zip now.
 
-## 0.9.25
+## 0.9.26
 
 **Updating from 0.8.8?** Too Many Balls now runs on Emerald too (0.9.23).
 Sixteen new balls on Gold, Silver and Crystal: DARK
@@ -23,7 +23,16 @@ a no-limit item PC, safer free-ball and Rocket drops, TMC Extras' Living
 with the Land support (0.9.16), and the BALLMAKER profession for every
 player (0.9.17).
 
-**New in 0.9.25:**
+**New in 0.9.26:**
+
+- **OVERCLOCK CASING.** A casing you can buy (400P) where Civic Zoning's
+  Silph desk sells it. One counts as one CASING SCRAP in any BALL CASE
+  recipe, so you can buy your way to tactical Balls instead of waiting for
+  scrap to drop. A craft uses your CASING SCRAP first and casings only for
+  the rest. In the Bag it reads OC CASING, or OVERCLK CASING with TMC
+  Extras. Without Civic Zoning nothing sells it yet.
+
+**Also new since 0.9.23 (0.9.25):**
 
 - **Full names with TMC Extras.** BOOMRANGBALL and BOMBOMB BALL are squeezed
   to fit the Bag. With TMC Extras' wider Bag they now show as BOOMERANG BALL
@@ -35,6 +44,11 @@ player (0.9.17).
   CASE while Living with the Land was off, turning it on later left Apricorn
   Farm's plots saying to ask Kurt, forever. Now any later talk with him opens
   them.
+
+## 0.9.25
+
+- **Full names with TMC Extras.** BOOMERANG BALL and BOMB-BOMB BALL show in
+  full in TMC Extras' wider Bag.
 
 ## 0.9.24
 

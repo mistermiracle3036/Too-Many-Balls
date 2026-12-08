@@ -6,7 +6,7 @@
 package.path = "./?.lua;" .. package.path
 local S = require("src.core.SaveSerializer")
 
-local NEW = { "CASING_SCRAP" }
+local NEW = { "CASING_SCRAP", "OVERCLOCK_CASING" }   -- OVERCLOCK_CASING: 0.9.26
 for _, k in ipairs({ "SLAG", "FLASH", "LULL", "FROST", "EMBER", "BOUNCE", "AURA" }) do
   NEW[#NEW + 1] = k .. "_BALL"
   NEW[#NEW + 1] = k .. "_BALL_OC"
