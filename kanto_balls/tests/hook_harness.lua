@@ -120,6 +120,10 @@ local function engineStubs(generation, versionId, engineLine)
     ["src.battle.gen2.Mon"] = {
       vanillaShiny = function() return false end,
       vanillaGender = function() return "male" end,
+      -- 0.9.32: the FILTER CHIME wraps Mon.new; a test sets _G.__SHINY.
+      new = function(_, species, level, opts)
+        return { species = species, level = level, shiny = (opts and opts.shiny) or _G.__SHINY == true }
+      end,
     },
     ["src.battle.BattleState"] = {
       ballMissMessage = function() return "vanilla miss" end,
@@ -526,7 +530,8 @@ for _, gen in ipairs({ 1, 2 }) do
           local def = game.data.items[id]
           -- CASING SCRAP is an ordinary ITEM (no stamp: nil reads as ITEM).
           local want = (id == "BALL_CASE") and "KEY_ITEM" or "BALL"
-          if id == "CASING_SCRAP" or id == "OVERCLOCK_CASING" then want = nil end
+          if id == "CASING_SCRAP" or id == "OVERCLOCK_CASING"
+              or id == "LURE_CAPSULE" or id == "FILTER_CHIME" then want = nil end
           check(def.pocket == want,
             ("%s %s pocket=%s want %s")
               :format(label, id, tostring(def.pocket), want))
@@ -4093,6 +4098,103 @@ do
       toss(b, "FROST_BALL", {}, true)
       check(b.enemy.hp == 90, "caught event leaves HP alone")
     end)
+  end
+end
+
+------------------------------------------------------------ CAPSULES
+-- 0.9.32 (REQUESTS 1511; Desk balls-capsules-1511): LURE CAPSULE leans the
+-- next 5 wild rolls to the rarer slot; FILTER CHIME keeps caught species away
+-- for 250 steps unless shiny.  SAVE TEST: a use spends exactly one, and a
+-- use with none held spends nothing and starts nothing.
+do
+  local label = "capsules"
+  local ok, err, rec = loadMod(2, { cheap_balls = false, canon_balls = true },
+    nil, "crystal", "crystal")
+  check(ok, label .. " entry chunk -> " .. tostring(err))
+  if ok then
+    local items = rec.registries.items or {}
+    check(items.LURE_CAPSULE and items.LURE_CAPSULE.name == "LURE CAPSULE", label .. " LURE CAPSULE not registered")
+    check(items.FILTER_CHIME and items.FILTER_CHIME.name == "FILTER CHIME", label .. " FILTER CHIME not registered")
+    local game = fakeGame()
+    rec.modGame = game
+    for id in pairs(items) do game.data.items[id] = { id = id, price = 1, name = items[id].name } end
+    for _, fn in ipairs(rec.events["game.ready"] or {}) do pcheck(label .. " ready", fn, { game = game }) end
+    local cap = rec.exports._capsules
+    check(cap and cap.use, label .. " no capsule export")
+    local inv = game.save.inventory
+    local world = { game = game }
+    if cap and cap.use then
+      -- Nothing held: nothing starts.
+      check(cap.use(world, "LURE_CAPSULE") == nil and rec.saveStore.lureLeft == nil,
+        label .. " a LURE with none held started")
+      inv.LURE_CAPSULE = 2
+      check(cap.use(world, "LURE_CAPSULE") == "repel_used", label .. " LURE use result")
+      check(inv.LURE_CAPSULE == 1 and rec.saveStore.lureLeft == 5, label .. " LURE spent one and set 5")
+    end
+    -- The roll: two rolls, the rarer slot kept, one count per wild roll.
+    local roll = rec.hooks["encounter.roll"]
+    check(type(roll) == "function", label .. " encounter.roll not wrapped")
+    if roll then
+      local seq, calls
+      local function nextRoll() calls = calls + 1 return seq[calls] end
+      seq, calls = { { species = 16, slot = 1 }, { species = 19, slot = 4 } }, 0
+      local enc = roll(nextRoll, {}, { kind = "wild" })
+      check(enc and enc.slot == 4 and calls == 2 and rec.saveStore.lureLeft == 4,
+        label .. " LURE did not keep the rarer of two rolls")
+      seq, calls = { { species = 19, slot = 5 }, { species = 16, slot = 2 } }, 0
+      enc = roll(nextRoll, {}, { kind = "wild" })
+      check(enc and enc.slot == 5 and rec.saveStore.lureLeft == 3, label .. " LURE swapped a rarer roll away")
+      seq, calls = { { species = 16, slot = 1 }, { species = 19, slot = 4 } }, 0
+      enc = roll(nextRoll, {}, { kind = "script" })
+      check(enc and enc.slot == 1 and calls == 1 and rec.saveStore.lureLeft == 3,
+        label .. " LURE touched a scripted encounter")
+      rec.saveStore.lureLeft = 1
+      seq, calls = { { species = 16, slot = 1 }, { species = 19, slot = 4 } }, 0
+      roll(nextRoll, {}, { kind = "wild" })
+      seq, calls = { { species = 16, slot = 1 }, { species = 19, slot = 4 } }, 0
+      enc = roll(nextRoll, {}, { kind = "wild" })
+      check(rec.saveStore.lureLeft == 0 and enc.slot == 1 and calls == 1, label .. " LURE ran past 5")
+    end
+    -- The CHIME.
+    if cap and cap.use then
+      inv.FILTER_CHIME = 1
+      check(cap.use(world, "FILTER_CHIME") == "repel_used" and inv.FILTER_CHIME == nil
+        and rec.saveStore.chimeSteps == 250, label .. " CHIME use did not spend one and set 250")
+      -- Its two lines play once the world is quiet and no screen is open.
+      local Game2Stub = rec.stubs["src.core.Game2"]
+      game.stack = { top = function() return nil end, push = function() end }
+      rec.queued = {}
+      pcall(Game2Stub.update, { world = { busy = function() return false end }, stack = game.stack }, 0)
+      local q = rec.queued[#rec.queued]
+      check(q and q[1][2] == "The CHIME hums.\nCommon foes keep" and q[2][2] == "clear for 250\nquiet steps.",
+        label .. " CHIME lines did not play as designed (250)")
+    end
+    local species = rec.hooks["encounter.species"]
+    local Mon = rec.stubs["src.battle.gen2.Mon"]
+    check(type(species) == "function", label .. " encounter.species not wrapped")
+    if species then
+      game.save.pokedex = { seen = {}, caught = { [16] = true } }
+      local function same(e) return e end
+      local function meet(sp, shiny)
+        species(same, { species = sp, level = 5 }, { kind = "wild" })
+        _G.__SHINY = shiny
+        local m = Mon.new(game.data, sp, 5, { wild = true })
+        _G.__SHINY = nil
+        return m
+      end
+      check(meet(16) == nil, label .. " a caught species came through the CHIME")
+      check(meet(19) ~= nil, label .. " an uncaught species was kept away")
+      check(meet(16, true) ~= nil, label .. " a shiny caught species was kept away")
+      -- A scripted battle of a caught species is never touched.
+      species(same, { species = 16, level = 5 }, { kind = "script" })
+      check(Mon.new(game.data, 16, 5, { wild = true }) ~= nil, label .. " the CHIME dropped a scripted mon")
+      -- Steps count down; at 0 caught species come back.
+      for _, fn in ipairs(rec.events["world.stepped"] or {}) do fn({}) end
+      check(rec.saveStore.chimeSteps == 249, label .. " a step did not count the CHIME down")
+      rec.saveStore.chimeSteps = 1
+      for _, fn in ipairs(rec.events["world.stepped"] or {}) do fn({}) end
+      check(rec.saveStore.chimeSteps == 0 and meet(16) ~= nil, label .. " the CHIME outlived 250 steps")
+    end
   end
 end
 

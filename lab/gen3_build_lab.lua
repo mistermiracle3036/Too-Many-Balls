@@ -52,7 +52,7 @@ T.eq(loader.mods.kanto_balls and loader.mods.kanto_balls.failed, nil, "kanto_bal
 for _, e in ipairs(loader.errors or {}) do print("  loader error: " .. tostring(e)) end
 require("src.mods.Gen3Compat").applyMerged({ data = data, options = {} })
 local EX = loader.exports.kanto_balls or {}
-T.eq(EX.version, "0.9.31", "exports carry the version")
+T.eq(EX.version, "0.9.32", "exports carry the version")
 
 local Schemas = require("src.mods.Schemas")
 local Catching = require("src.core.game3.battle.catching")

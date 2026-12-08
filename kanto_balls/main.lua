@@ -78,7 +78,7 @@
 -- versioning with shop_events.)
 
 return function(mod)
-  local VERSION = "0.9.31"
+  local VERSION = "0.9.32"
   -- 0.9.1: 0.9.0 with two comments reworded for modkit's MK301 lint;
   -- 0.9.0 was pushed but never built.
   -- 0.9.0: ROUND 2, the first batch of the approved new balls
@@ -415,6 +415,12 @@ return function(mod)
   -- Recipes, "+" power, misfire odds and free scrap are unchanged. A craft
   -- spends free scrap first and bought casings only for the rest.
   local OC_CASING_ID = "OVERCLOCK_CASING"
+-- 0.9.32 capsules (REQUESTS 1511). Counters live in mod.save.
+local LURE_ID, CHIME_ID = "LURE_CAPSULE", "FILTER_CHIME"
+local LURE_KEY, CHIME_KEY = "lureLeft", "chimeSteps"
+local LURE_FULL, CHIME_FULL = 5, 250
+-- Design text C1/C2 (line 231-234), with 250 per the Desk.
+local CHIME_PAGES = { "The CHIME hums.\nCommon foes keep", "clear for 250\nquiet steps." }
   local SCRAP_OWED = "tacticalScrapOwed"
   local SCRAP_CHANCE = { 35, 43, 50, 58, 65 }
   -- Scrap drops only once the player can use it: they hold the BALL CASE and
@@ -3746,6 +3752,16 @@ return function(mod)
         }
       end
     end
+    -- 0.9.32 capsules (REQUESTS 1511, table A lines 183-184): a HOLLOW
+    -- APRICORN plus a second input.  The design's treat (The Table) and chime
+    -- shard (Johto Mining) are not items, so game items stand in, as above:
+    -- MOOMOO MILK and PEARL (TODO/CONFIRM Desk balls-capsule-inputs-1511).
+    RECIPES[#RECIPES + 1] = { id = LURE_ID, label = "LURE CAPSULE", inputs = {},
+      slots = { { 1, "HLW_APRICORN" }, { 1, "MOOMOO_MILK" } },
+      made = { "Made a", "LURE CAPSULE!" } }
+    RECIPES[#RECIPES + 1] = { id = CHIME_ID, label = "FILTER CHIME", inputs = {},
+      slots = { { 1, "HLW_APRICORN" }, { 1, "PEARL" } },
+      made = { "Made a", "FILTER CHIME!" } }
   end
 
   -- Fill recipe.inputs from its slots against the running game's items.
@@ -4205,6 +4221,21 @@ return function(mod)
       id = OC_CASING_ID, name = "OC CASING", price = 400, tossable = true,
       description = "A Silph casing\nfor BALL crafts.",
       fullName = "OVERCLOCK CASING",
+    })
+    -- 0.9.32 CAPSULES (REQUESTS 1511; design too_much_balls-v0.1.md section
+    -- 4 and table A; Desk balls-capsules-1511): used from the PACK on the
+    -- overworld, one at a time.  LURE CAPSULE: the next 5 wild encounters
+    -- lean to the route's rarer slots (and so its seasonal ones -- a
+    -- season mod's table changes ride through the same roll).  FILTER
+    -- CHIME: 250 steps in which a species already caught does not appear,
+    -- unless it is shiny.  Using one while it runs fills it again.
+    mod.content.items:register(LURE_ID, {
+      id = LURE_ID, name = "LURE CAPSULE", price = 0, tossable = true,
+      description = "Rarer POKeMON for\nthe next 5 finds.",
+    })
+    mod.content.items:register(CHIME_ID, {
+      id = CHIME_ID, name = "FILTER CHIME", price = 0, tossable = true,
+      description = "Keeps caught kinds\naway for 250 steps",
     })
 
     ------------------------------------------------------------------
@@ -4825,12 +4856,100 @@ return function(mod)
     -- cannot immediately eat it as a selection.
     local pendingCase = false
 
+    --------------------------------------------------------------------
+    -- 0.9.32 CAPSULES (REQUESTS 1511).  Seams read at engine v0.4.9:
+    -- PackMenu.useFieldRow takes "repel_used" as "show the game's own
+    -- <used ITEM!> text and rebuild" (src/ui/gen2/PackMenu.lua), so no new
+    -- line is needed for using one.  encounter.roll / encounter.species
+    -- wrap World:rollEncounter (src/world/gen2/World.lua); ctx.kind "wild"
+    -- is a step's roll ("script" is randomwildmon, "contest" the Bug
+    -- Contest).  The shiny roll happens later, inside Mon.new, so the
+    -- CHIME's "unless shiny" is decided there: Mon.new returning nil is
+    -- "no encounter" (World:tryWildEncounter, `if not wild then`).
+    --------------------------------------------------------------------
+    local function useCapsule(world, itemId)
+      local save = world and world.game and world.game.save
+      if not (save and save.inventory and (save.inventory[itemId] or 0) > 0) then return nil end
+      -- Bag.remove returns nothing (src/inventory/Bag.lua): check the count.
+      local before = save.inventory[itemId] or 0
+      Bag.remove(save, itemId, 1, world.game.data)
+      if (save.inventory[itemId] or 0) >= before then return nil end
+      if itemId == LURE_ID then
+        mod.save:set(LURE_KEY, LURE_FULL)
+      else
+        mod.save:set(CHIME_KEY, CHIME_FULL)
+        -- The design's two lines, after the PACK has closed and the world is
+        -- quiet (pendingCoda; it waits again while any screen is open).
+        local function coda()
+          local g = mod.game
+          if g and g.stack and g.stack.top and g.stack:top() ~= nil then
+            pendingCoda = coda
+            return
+          end
+          mod.world:queueScript({ { "text", CHIME_PAGES[1] }, { "text", CHIME_PAGES[2] } })
+        end
+        pendingCoda = coda
+      end
+      return "repel_used"
+    end
+
+    -- LURE: two rolls, keep the rarer slot.  Counted per wild roll that
+    -- found a Pokemon.
+    mod.hooks:wrap("encounter.roll", function(next_, tables, ctx)
+      local enc = next_(tables, ctx)
+      if not (enc and type(ctx) == "table" and ctx.kind == "wild") then return enc end
+      local left = tonumber(mod.save:get(LURE_KEY)) or 0
+      if left <= 0 then return enc end
+      local second = next_(tables, ctx)
+      if second and (tonumber(second.slot) or 0) > (tonumber(enc.slot) or 0) then enc = second end
+      mod.save:set(LURE_KEY, left - 1)
+      return enc
+    end)
+
+    -- CHIME: a caught species is marked here and dropped in Mon.new unless
+    -- the mon it makes is shiny.  The mark lives for this step only.
+    local chimeMark = nil
+    mod.hooks:wrap("encounter.species", function(next_, enc, ctx)
+      local out = next_(enc, ctx)
+      chimeMark = nil
+      if not (out and type(ctx) == "table" and ctx.kind == "wild") then return out end
+      if (tonumber(mod.save:get(CHIME_KEY)) or 0) <= 0 then return out end
+      local dex = mod.game and mod.game.save and mod.game.save.pokedex
+      if type(dex) == "table" and type(dex.caught) == "table" and dex.caught[out.species] then
+        chimeMark = out.species
+      end
+      return out
+    end)
+    do
+      local Mon = require("src.battle.gen2.Mon")
+      Mon._kbOriginals = Mon._kbOriginals or { new = Mon.new }
+      local baseNew = Mon._kbOriginals.new
+      Mon.new = function(data, species, level, opts, ...)
+        local mark = chimeMark
+        local mon = baseNew(data, species, level, opts, ...)
+        if mark ~= nil and mark == species and type(opts) == "table" and opts.wild then
+          chimeMark = nil
+          if mon and not mon.shiny then return nil end
+        end
+        return mon
+      end
+    end
+    mod.events:on("world.stepped", function()
+      chimeMark = nil
+      local n = tonumber(mod.save:get(CHIME_KEY)) or 0
+      if n > 0 then mod.save:set(CHIME_KEY, n - 1) end
+    end)
+    mod.exports._capsules = { use = function(w, id) return useCapsule(w, id) end }   -- harness
+
     local World = require("src.world.gen2.World")
     World._kbOriginals = World._kbOriginals
       or { useFieldItem = World.useFieldItem }
     local vanillaUseFieldItem = World._kbOriginals.useFieldItem
 
     World.useFieldItem = function(self, itemId)
+      if itemId == LURE_ID or itemId == CHIME_ID then
+        return useCapsule(self, itemId)
+      end
       if itemId ~= CASE_ID then
         return vanillaUseFieldItem(self, itemId)
       end

@@ -6,7 +6,8 @@
 package.path = "./?.lua;" .. package.path
 local S = require("src.core.SaveSerializer")
 
-local NEW = { "CASING_SCRAP", "OVERCLOCK_CASING", "SPORT_BALL" }   -- OVERCLOCK_CASING: 0.9.26; SPORT_BALL: 0.9.28
+local NEW = { "CASING_SCRAP", "OVERCLOCK_CASING", "SPORT_BALL",   -- OVERCLOCK_CASING: 0.9.26; SPORT_BALL: 0.9.28
+  "LURE_CAPSULE", "FILTER_CHIME" }                                   -- capsules: 0.9.32
 for _, k in ipairs({ "SLAG", "FLASH", "LULL", "FROST", "EMBER", "BOUNCE", "AURA" }) do
   NEW[#NEW + 1] = k .. "_BALL"
   NEW[#NEW + 1] = k .. "_BALL_OC"
@@ -38,6 +39,7 @@ local new = {
   party = {},
   modData = { kanto_balls = { caseGiven = true, tacticalScrapOwed = 3, tacticalBrushOwed = 2,
     lwlCaseGiven = true, lwlKit = { RED_APRICORN = true, PNK_APRICORN = true },
+    lureLeft = 3, chimeSteps = 120,   -- 0.9.32 capsules mid-use
     -- 0.9.29 Kurt's shelf: today's stock, one sold.
     kurtStock = { day = 7, items = {
       { id = "LEVEL_BALL", price = 1500, sold = 1 }, { id = "MOON_BALL", price = 1500 },
@@ -64,6 +66,8 @@ if back then
     "owed scrap and berries survive")
   check(back.modData.kanto_balls.lwlKit.RED_APRICORN == true and back.modData.kanto_balls.lwlKit.PNK_APRICORN == true,
     "start kit record survives")
+  check(back.modData.kanto_balls.lureLeft == 3 and back.modData.kanto_balls.chimeSteps == 120,
+    "capsule counters survive")
   local ks = back.modData.kanto_balls.kurtStock
   check(ks and ks.day == 7 and #ks.items == 4 and ks.items[1].sold == 1 and ks.items[2].sold == nil
       and ks.items[4].id == "CRADLE_BALL" and ks.items[4].price == 3500, "Kurt's stock survives in order")
