@@ -10,10 +10,10 @@ zips on one release is what broke the in-launcher updater, because the
 engine caches release assets per REPO and could not tell them apart. Shop
 Events was folded in; there is one mod and one zip now.
 
-## 0.9.27
+## 0.9.28
 
 **Updating from 0.8.8?** Too Many Balls now runs on Emerald too (0.9.23).
-Sixteen new balls on Gold, Silver and Crystal: DARK
+Seventeen new balls on Gold, Silver and Crystal: SPORT BALL, DARK
 BALL, the five Hisuian balls, SNEAK, FISHING, BOOST, BOOMRANGBALL, BOMBOMB,
 CHASE, STONE, MAGMA, AQUA and PLASMA BALL (see 0.9.1), plus six tactical
 Balls you make yourself, each with a "+" version, CASING SCRAP (0.9.19) and
@@ -23,7 +23,13 @@ a no-limit item PC, safer free-ball and Rocket drops, TMC Extras' Living
 with the Land support (0.9.16), and the BALLMAKER profession for every
 player (0.9.17).
 
-**New in 0.9.27:**
+**New in 0.9.28:**
+
+- **SPORT BALL.** After every Bug-Catching Contest, win or lose, the
+  officer hands you 5 SPORT BALLS to keep. They catch at 1.5x anywhere.
+  No shop sells them.
+
+**Also new (0.9.27):**
 
 - **CATALYST BALL fits the Bag.** Its 13-letter name ran into the Bag's
   frame. It now reads CATALYSTBALL, or CATALYST BALL in full with TMC

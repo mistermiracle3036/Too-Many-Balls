@@ -78,7 +78,7 @@
 -- versioning with shop_events.)
 
 return function(mod)
-  local VERSION = "0.9.27"
+  local VERSION = "0.9.28"
   -- 0.9.1: 0.9.0 with two comments reworded for modkit's MK301 lint;
   -- 0.9.0 was pushed but never built.
   -- 0.9.0: ROUND 2, the first batch of the approved new balls
@@ -336,6 +336,15 @@ return function(mod)
     { id = "DARK_BALL", name = "DARK BALL", price = 1000, shelf = "rocket",
       desc = "Great odds, but\ncatches go SHADOW.",
       body = {  40,  24,  48 }, accent = { 168,  32,  64 } },
+    -- SPORT BALL (0.9.28, REQUESTS 2138, developer via the Desk 2026-12-08:
+    -- "a Bug-Catching Contest prize: 5 SPORT BALLS from the officer after
+    -- each contest, win or lose, kept"; "x1.5 everywhere"; no shelf).
+    -- shelf "contest" matches no shop; the prize is the bug_contest.scored
+    -- block below.  Colours are the HGSS ball's orange and brown, TODO/CONFIRM
+    -- on device.
+    { id = "SPORT_BALL", name = "SPORT BALL", price = 300, shelf = "contest",
+      desc = "A contest prize.\nA bit better odds.",
+      body = { 232, 112,  40 }, accent = { 112,  72,  40 } },
     { id = "STONE_BALL", name = "STONE BALL", price = 1000, shelf = "mart",
       desc = "Good on ROCK types\nbut slow to start.",
       body = { 152, 144, 128 }, accent = { 216, 208, 192 } },
@@ -1992,7 +2001,7 @@ return function(mod)
       elseif ball == "GIGATON_BALL" then
         if isAsleep(o.status) then return 4 end
         return hasNotMoved(o) and 3 or 1
-      elseif ball == "BOOST_BALL" then
+      elseif ball == "BOOST_BALL" or ball == "SPORT_BALL" then
         return 1.5
       elseif ball == "CHASE_BALL" then
         -- 3x on a runner -- but never on a legendary (catch rate <= 3).
@@ -5038,6 +5047,35 @@ return function(mod)
           }
         end
         if cherishWhere == "pc" then rows[#rows + 1] = { "text", Overflow.LINE } end
+        mod.world:queueScript(rows)
+      end
+    end)
+  end
+
+  ----------------------------------------------------------------------
+  -- SPORT BALL CONTEST PRIZE (0.9.28, REQUESTS 2138).  Five after every
+  -- Bug-Catching Contest, win or lose.  bug_contest.scored is raised once
+  -- per contest by the judging special (engine BugContest.runJudging,
+  -- src/core/gen2/BugContest.lua:493 at v0.4.9), in the middle of the
+  -- officer's results script, so the gift and his line wait for a quiet
+  -- world through pendingCoda, as Kurt's codas do.  The balls are added in
+  -- the coda, not here: a reload before the world goes quiet drops both
+  -- the line and the gift (dropPending), never one without the other.
+  ----------------------------------------------------------------------
+  if GEN2 then
+    local SPORT_PRIZE = 5
+    mod.events:on("bug_contest.scored", function()
+      pendingCoda = function()
+        local where = Overflow.give(mod, "SPORT_BALL", SPORT_PRIZE)
+        if not where then
+          Runtime.reportError("kanto_balls", "SPORT BALL: PACK and PC both full, not given")
+          return
+        end
+        local rows = {
+          { "text", "Everyone gets a\nprize for trying!" },
+          { "text", "Here are 5 SPORT\nBALLS. Keep them!" },
+        }
+        if where == "pc" then rows[#rows + 1] = { "text", Overflow.LINE } end
         mod.world:queueScript(rows)
       end
     end)

@@ -995,7 +995,8 @@ for _, gen in ipairs({ 1, 2 }) do
         -- 0.9.0: + the 17 ROUND 2 balls on Gen 2 (all obtainable: a shelf
         -- or the BALL CASE).  0.9.2: 15 -- MAGMA/AQUA GREAT removed.
         -- 0.9.7: 16 -- + DARK BALL (a Rocket drop).
-        local want = (gen == 2) and 50 or 8 -- includes 14 tactical loads
+        -- 0.9.28: + SPORT BALL (a Bug-Catching Contest prize).
+        local want = (gen == 2) and 51 or 8 -- includes 14 tactical loads
         if cheap then want = want + 6 end -- GS, BEAST and four artifacts
         local got = Bag_.capacity({}, pocket)
         check(got == base + want,
@@ -2060,7 +2061,7 @@ for _, version in ipairs({
       label .. " GS BALL shelf ownership is wrong")
 
     local cap = rec.stubs["src.inventory.Bag"].capacity({}, "BALL")
-    local expected = version.id == "crystal" and 67 or 68 -- includes 14 tactical loads
+    local expected = version.id == "crystal" and 68 or 69 -- 14 tactical loads + SPORT (0.9.28)
     check(cap == expected,
       ("%s dev headroom is %s, expected %d")
         :format(label, tostring(cap), expected))
@@ -2109,8 +2110,8 @@ for _, mode in ipairs({ "option-off", "custom-pokeballs" }) do
     end
 
     local cap = rec.stubs["src.inventory.Bag"].capacity({}, "BALL")
-    check(cap == 55,
-      ("%s headroom is %s, expected 55 (12 + 13 + 30 ROUND 2)")
+    check(cap == 56,
+      ("%s headroom is %s, expected 56 (12 + 13 + 31 ROUND 2)")
         :format(label, tostring(cap)))
   end
 end
@@ -2129,7 +2130,7 @@ do
       "FEATHER_BALL", "WING_BALL", "JET_BALL", "LEADEN_BALL", "GIGATON_BALL",
       "SNEAK_BALL", "FISHING_BALL", "BOOST_BALL", "BOOMERANG_BALL",
       "BOMB_BOMB_BALL", "CHASE_BALL", "STONE_BALL", "MAGMA_BALL",
-      "AQUA_BALL", "PLASMA_BALL", "DARK_BALL",
+      "AQUA_BALL", "PLASMA_BALL", "DARK_BALL", "SPORT_BALL",
     }
     -- 0.9.2: removed; must never register again by accident.
     for _, gone in ipairs({ "MAGMA_GREAT_BALL", "AQUA_GREAT_BALL" }) do
@@ -2192,7 +2193,10 @@ do
       label .. " FISHING BALL is not Mahogany's alone")
     for i = 1, 5 do  -- 0.9.7: a Rocket drop, never a shelf
       check(not stocked(i).DARK_BALL, label .. " a shelf sells DARK BALL")
+      -- 0.9.28: the contest prize, never a shelf (developer: no shelf).
+      check(not stocked(i).SPORT_BALL, label .. " a shelf sells SPORT BALL")
     end
+    check(game.data.items.SPORT_BALL.pocket == "BALL", label .. " SPORT_BALL pocket")
     for _, id in ipairs({ "FEATHER_BALL", "WING_BALL", "JET_BALL",
         "LEADEN_BALL", "GIGATON_BALL" }) do
       for i = 1, 5 do
@@ -2254,6 +2258,8 @@ do
         label .. " GIGATON boosted after a failed Mirror Move")
     end
     check(rate("BOOST_BALL") == 60, label .. " BOOST not 1.5x")
+    check(rate("SPORT_BALL") == 60 and rate("SPORT_BALL", flier) == 60,
+      label .. " SPORT not 1.5x everywhere")
     for _, b in ipairs({ "SNEAK_BALL", "FISHING_BALL", "BOOMERANG_BALL", "BOMB_BOMB_BALL" }) do
       check(rate(b) == BASE, label .. " " .. b .. " is not plain odds")
     end
@@ -2600,6 +2606,64 @@ do
     love.math.random = function() return roll end
     love.math.random = realRandom
     love = hadLove
+  end
+end
+
+------------------------------------------------------- SPORT BALL PRIZE
+-- 0.9.28 (REQUESTS 2138): five SPORT BALLS after every Bug-Catching
+-- Contest, win or lose, with the officer's two pages once the world is quiet.
+-- SAVE TEST: given once per contest, and a reload before the quiet frame
+-- drops the gift together with the line.
+do
+  local label = "sport prize"
+  local ok, err, rec = loadMod(2, { cheap_balls = false, canon_balls = true },
+    nil, "crystal", "crystal")
+  check(ok, label .. " entry chunk -> " .. tostring(err))
+  if ok then
+    local items = rec.registries.items or {}
+    local game = fakeGame()
+    rec.modGame = game
+    for id in pairs(items) do game.data.items[id] = { id = id, price = 1, name = items[id].name } end
+    for _, fn in ipairs(rec.events["game.ready"] or {}) do pcheck(label .. " ready", fn, { game = game }) end
+    local Game2Stub = rec.stubs["src.core.Game2"]
+    local busy = { world = { busy = function() return true end } }
+    local calm = { world = { busy = function() return false end } }
+    local inv = game.save.inventory
+    check(#(rec.events["bug_contest.scored"] or {}) == 1, label .. " no bug_contest.scored listener")
+    local function contest(place)
+      for i = #rec.queued, 1, -1 do rec.queued[i] = nil end
+      for _, fn in ipairs(rec.events["bug_contest.scored"] or {}) do
+        pcheck(label .. " scored", fn, { place = place, score = 0, results = {} })
+      end
+    end
+    -- A loss (place 0): nothing during the results script, then 5 and the line.
+    contest(0)
+    pcheck(label .. " busy frame", Game2Stub.update, busy, 0.016)
+    check((inv.SPORT_BALL or 0) == 0 and #rec.queued == 0,
+      label .. " gave or spoke while the officer's script ran")
+    pcheck(label .. " quiet frame", Game2Stub.update, calm, 0.016)
+    check(inv.SPORT_BALL == 5, label .. " a loss did not give 5 SPORT BALLS")
+    local spoke = rec.queued[1]
+    check(spoke and #spoke == 2, label .. " the officer's two pages did not queue")
+    for _, row in ipairs(spoke or {}) do
+      local n = 0
+      for line in tostring(row[2]):gmatch("[^\n]+") do
+        n = n + 1
+        check(#line <= 18, label .. " line over 18: " .. line)
+      end
+      check(n <= 2, label .. " page over two lines")
+    end
+    pcheck(label .. " second quiet frame", Game2Stub.update, calm, 0.016)
+    check(inv.SPORT_BALL == 5, label .. " the prize was given twice")
+    -- A win: five more, kept.
+    contest(1)
+    pcheck(label .. " win frame", Game2Stub.update, calm, 0.016)
+    check(inv.SPORT_BALL == 10, label .. " a win did not give 5 more")
+    -- Reload before the quiet frame: neither the balls nor the line.
+    contest(2)
+    for _, fn in ipairs(rec.events["save.loading"] or {}) do pcheck(label .. " load", fn, {}) end
+    pcheck(label .. " after load", Game2Stub.update, calm, 0.016)
+    check(inv.SPORT_BALL == 10 and #rec.queued == 0, label .. " a reload kept a half prize")
   end
 end
 
