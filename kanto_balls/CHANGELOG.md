@@ -10,7 +10,7 @@ zips on one release is what broke the in-launcher updater, because the
 engine caches release assets per REPO and could not tell them apart. Shop
 Events was folded in; there is one mod and one zip now.
 
-## 0.9.26
+## 0.9.27
 
 **Updating from 0.8.8?** Too Many Balls now runs on Emerald too (0.9.23).
 Sixteen new balls on Gold, Silver and Crystal: DARK
@@ -23,7 +23,13 @@ a no-limit item PC, safer free-ball and Rocket drops, TMC Extras' Living
 with the Land support (0.9.16), and the BALLMAKER profession for every
 player (0.9.17).
 
-**New in 0.9.26:**
+**New in 0.9.27:**
+
+- **CATALYST BALL fits the Bag.** Its 13-letter name ran into the Bag's
+  frame. It now reads CATALYSTBALL, or CATALYST BALL in full with TMC
+  Extras.
+
+**Also new since 0.9.23 (0.9.26):**
 
 - **OVERCLOCK CASING.** A casing you can buy (400P) where Civic Zoning's
   Silph desk sells it. One counts as one CASING SCRAP in any BALL CASE
@@ -44,6 +50,11 @@ player (0.9.17).
   CASE while Living with the Land was off, turning it on later left Apricorn
   Farm's plots saying to ask Kurt, forever. Now any later talk with him opens
   them.
+
+## 0.9.26
+
+- **OVERCLOCK CASING.** Counts as one CASING SCRAP in any recipe; 400P at
+  Civic Zoning's Silph desk.
 
 ## 0.9.25
 

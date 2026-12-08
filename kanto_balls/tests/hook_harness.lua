@@ -3417,6 +3417,13 @@ do
             local bomb = rec.registries.items.BOMB_BOMB_BALL
             check(boom and boom.fullName == "BOOMERANG BALL", "BOOMERANG BALL has no fullName")
             check(bomb and bomb.fullName == "BOMB-BOMB BALL", "BOMB-BOMB BALL has no fullName")
+            local cat = rec.registries.items.CATALYST_BALL
+            check(cat and cat.name == "CATALYSTBALL" and cat.fullName == "CATALYST BALL",
+              "CATALYST BALL: 12-column name + fullName")
+            -- Every registered name fits the PACK's 12 columns.
+            for rid, r in pairs(rec.registries.items) do
+              check(type(r.name) ~= "string" or #r.name <= 12, rid .. " name over 12: " .. tostring(r.name))
+            end
             check(item and item.fullName == nil, "SLAG BALL got a fullName it does not need")
           end
           if item then

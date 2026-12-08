@@ -78,7 +78,7 @@
 -- versioning with shop_events.)
 
 return function(mod)
-  local VERSION = "0.9.26"
+  local VERSION = "0.9.27"
   -- 0.9.1: 0.9.0 with two comments reworded for modkit's MK301 lint;
   -- 0.9.0 was pushed but never built.
   -- 0.9.0: ROUND 2, the first batch of the approved new balls
@@ -693,7 +693,8 @@ return function(mod)
   -- record, which TMC Extras reads for its wider PACK, and a row in
   -- exchange/item_full_names.json. Items schema top-level records keep
   -- unknown fields (engine src/mods/Schemas.lua:210-218), on Red and Crystal.
-  local FULL_NAMES = { BOOMERANG_BALL = "BOOMERANG BALL", BOMB_BOMB_BALL = "BOMB-BOMB BALL" }
+  local FULL_NAMES = { BOOMERANG_BALL = "BOOMERANG BALL", BOMB_BOMB_BALL = "BOMB-BOMB BALL",
+    CATALYST_BALL = "CATALYST BALL" }
 
   local function registerBall(id, name, price, ballRecord)
     -- [DEV] CHEAP BALLS: every ball this mod sells costs 1, so a shelf
@@ -1461,7 +1462,9 @@ return function(mod)
     return false
   end
 
-  registerBall("CATALYST_BALL", "CATALYST BALL", 1200, {
+  -- 0.9.27: the Bag name is CATALYSTBALL (12 columns, the PACK's limit);
+  -- CATALYST BALL is its fullName (FULL_NAMES), shown by TMC Extras.
+  registerBall("CATALYST_BALL", "CATALYSTBALL", 1200, {
     attempt = function(ctx)
       if evolvesByItem(ctx.targetDef) then boost(ctx, 4) end
       return ctx.vanillaAttempt()
