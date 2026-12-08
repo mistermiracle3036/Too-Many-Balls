@@ -185,11 +185,122 @@ return function(mod, VERSION)
     if not ok then report("HEAL BALL: %s", tostring(err)) end
   end)
 
-  -- TODO/CONFIRM (REQUESTS 2255 #6): a trade sends a custom-ball catch as a
-  -- PREMIER BALL -- src/link/Protocol.lua packMon3 clamps the ball to 1-12.
-  -- Fixing it here means wrapping a src.link module, which needs the
-  -- `network` permission and affects_link=true in the manifest; that is the
-  -- developer's call (Desk), so it is not done yet.
+  -- TRADE (0.9.31, REQUESTS 2255 #6, Desk balls-review-2255): the link
+  -- packer clamps the ball to 1-12 (src/link/Protocol.lua packMon3,
+  -- clampInt), so 1124 arrived as 12, a PREMIER BALL.  Send a POKe BALL.
+  -- Only the packed copy changes; the player's own mon keeps its ball.
+  -- The manifest declares `network` and affects_link for this wrap.
+  do
+    local okP, Protocol = pcall(require, "src.link.Protocol")
+    if okP and type(Protocol) == "table" and type(Protocol.packMon3) == "function" then
+      Protocol._kbOriginals = Protocol._kbOriginals or { packMon3 = Protocol.packMon3 }
+      local basePack = Protocol._kbOriginals.packMon3
+      Protocol.packMon3 = function(mon, ...)
+        local packed = basePack(mon, ...)
+        if type(packed) == "table" and type(mon) == "table"
+            and BY_NUM[tonumber(mon.pokeball) or -1] then
+          packed.pokeball = 4
+        end
+        return packed
+      end
+    else
+      report("TRADE: Protocol.packMon3 not found")
+    end
+  end
+
+  -- CARTRIDGE EXPORT (0.9.31, REQUESTS 2255 #1 #2, Desk balls-review-2255):
+  -- a real Emerald has no item 1108-1204, so on the EXPORTED copy every
+  -- custom Ball in the Bag and the item PC becomes a POKe BALL, added to
+  -- the POKe BALL stack (full stacks of 99 / 999 start another).  The
+  -- modded save is never touched: the export reads a copy.  Fewer kinds
+  -- also means the BALL pocket fits the cartridge's 16 slots again.
+  -- Gen3Save codecs are cached per layout (M.codec), and SaveConvert calls
+  -- Gen3Save.forVersion(v).exportPort, so the Emerald codec is wrapped once.
+  local function isOurs(id)
+    if BY_ID[id] then return true end
+    local n = tonumber(id) or ItemsData.toNumericId(id)
+    return n ~= nil and BY_NUM[n] ~= nil
+  end
+  local function isPoke(id)
+    return id == 4 or id == "POKE_BALL" or (tonumber(id) or ItemsData.toNumericId(id)) == 4
+  end
+  -- A stack's size is `qty` in the port save the exporter reads and `count`
+  -- in some live lists; read either, write the field the stack already has.
+  local function sizeOf(it) return tonumber(it.qty) or tonumber(it.count) or 0 end
+  local function setSize(it, n)
+    if it.count ~= nil and it.qty == nil then it.count = n else it.qty = n end
+  end
+  local function foldList(list, cap)
+    if type(list) ~= "table" then return list end
+    local out, moved, pokeAt = {}, 0, nil
+    for _, it in ipairs(list) do
+      if type(it) == "table" and isOurs(it.id) then
+        moved = moved + sizeOf(it)
+      else
+        local copy = it
+        if type(it) == "table" then
+          copy = {}
+          for k, v in pairs(it) do copy[k] = v end
+          if isPoke(it.id) and not pokeAt then pokeAt = copy end
+        end
+        out[#out + 1] = copy
+      end
+    end
+    if moved <= 0 then return out end
+    if pokeAt then
+      local have = sizeOf(pokeAt)
+      local add = math.min(math.max(0, cap - have), moved)
+      setSize(pokeAt, have + add)
+      moved = moved - add
+    end
+    while moved > 0 do
+      local n = math.min(cap, moved)
+      out[#out + 1] = { id = 4, qty = n }   -- 4 = POKe BALL's item number
+      moved = moved - n
+    end
+    return out
+  end
+  local function exportCopy(save)
+    if type(save) ~= "table" then return save end
+    local out = {}
+    for k, v in pairs(save) do out[k] = v end
+    if type(save.bag) == "table" and type(save.bag.pockets) == "table" then
+      local bag = {}
+      for k, v in pairs(save.bag) do bag[k] = v end
+      bag.pockets = {}
+      for key, list in pairs(save.bag.pockets) do bag.pockets[key] = foldList(list, 99) end
+      out.bag = bag
+    end
+    if type(save.storage) == "table" and type(save.storage.items) == "table" then
+      local st = {}
+      for k, v in pairs(save.storage) do st[k] = v end
+      st.items = foldList(save.storage.items, 999)
+      out.storage = st
+    end
+    return out
+  end
+  mod.exports._gen3ExportCopy = exportCopy   -- lab hook
+  do
+    local okS, G3S = pcall(require, "src.save_convert.Gen3Save")
+    local okC, codec = false, nil
+    if okS and type(G3S) == "table" and type(G3S.forVersion) == "function" then
+      okC, codec = pcall(G3S.forVersion, "emerald")
+    end
+    if okC and type(codec) == "table" and type(codec.exportPort) == "function" then
+      codec._kbOriginals = codec._kbOriginals or { exportPort = codec.exportPort }
+      local baseExport = codec._kbOriginals.exportPort
+      codec.exportPort = function(save, ...)
+        local okE, copy = pcall(exportCopy, save)
+        if not okE then
+          report("EXPORT: %s", tostring(copy))
+          copy = save
+        end
+        return baseExport(copy, ...)
+      end
+    else
+      report("EXPORT: Emerald save codec not found")
+    end
+  end
 
   ------------------------------------------------------------------------
   -- POCKET.  ItemsData.applyProfile refills CAPACITY from the profile and

@@ -52,7 +52,7 @@ T.eq(loader.mods.kanto_balls and loader.mods.kanto_balls.failed, nil, "kanto_bal
 for _, e in ipairs(loader.errors or {}) do print("  loader error: " .. tostring(e)) end
 require("src.mods.Gen3Compat").applyMerged({ data = data, options = {} })
 local EX = loader.exports.kanto_balls or {}
-T.eq(EX.version, "0.9.30", "exports carry the version")
+T.eq(EX.version, "0.9.31", "exports carry the version")
 
 local Schemas = require("src.mods.Schemas")
 local Catching = require("src.core.game3.battle.catching")
@@ -121,6 +121,87 @@ do
   mult("QUICK_BALL", plain, st)
   T.eq(st.battleResults.catchAttempts[3], 3, "a QUICK throw counts as a POKe BALL throw")
   T.eq(st.battleResults.catchAttempts[NUM.QUICK_BALL - 1], nil, "the off-table slot is emptied")
+end
+-- 0.9.31 (REQUESTS 2255 #6): a trade sends a custom-ball catch as a POKe
+-- BALL, and leaves the player's own mon alone.
+do
+  local Protocol = require("src.link.Protocol")
+  T.check(Protocol._kbOriginals and Protocol.packMon3 ~= Protocol._kbOriginals.packMon3,
+    "the trade packer is wrapped")
+  local mon = { species = 1, level = 5, pokeball = NUM.DUSK_BALL, personality = 1, otId = 1 }
+  local okP, packed = pcall(Protocol.packMon3, mon)
+  T.check(okP, "packMon3 ran in the lab: " .. tostring(packed))
+  if okP then
+    T.eq(packed.pokeball, 4, "a DUSK BALL catch trades as a POKe BALL")
+    T.eq(mon.pokeball, NUM.DUSK_BALL, "the player's mon keeps its DUSK BALL")
+    local vanilla = { species = 1, level = 5, pokeball = 2, personality = 1, otId = 1 }
+    T.eq(Protocol.packMon3(vanilla).pokeball, 2, "an ULTRA BALL catch trades unchanged")
+  end
+end
+-- 0.9.31 (REQUESTS 2255 #1 #2): the exported copy carries POKe BALLS where
+-- the custom Balls were; the save itself is untouched.
+do
+  local copyFn = EX._gen3ExportCopy
+  T.check(type(copyFn) == "function", "export copy exported for the lab")
+  local G3S = require("src.save_convert.Gen3Save")
+  local codec = G3S.forVersion("emerald")
+  T.check(codec._kbOriginals and codec.exportPort ~= codec._kbOriginals.exportPort,
+    "the Emerald export is wrapped")
+  if type(copyFn) == "function" then
+    local pocket = { { id = 4, qty = 95 }, { id = NUM.QUICK_BALL, qty = 10 },
+      { id = "DUSK_BALL", qty = 3 }, { id = 2, qty = 1 } }
+    local pc = { { id = NUM.HEAL_BALL, count = 5 }, { id = 13, count = 2 } }
+    local save = { bag = { pockets = { POKE_BALLS = pocket } }, storage = { items = pc, boxes = {} } }
+    local out = copyFn(save)
+    local p = out.bag.pockets.POKE_BALLS
+    T.eq(#p, 3, "bag: POKe stack, ULTRA, one new POKe stack (" .. #p .. ")")
+    T.eq(p[1].qty, 99, "bag: the POKe BALL stack fills to 99")
+    T.eq(p[2].id, 2, "bag: the ULTRA BALL keeps its place")
+    T.eq(p[3].id, 4, "bag: the rest start a new POKe BALL stack")
+    T.eq(p[3].qty, 9, "bag: 95 + 13 = 99 + 9, nothing lost")
+    local q = out.storage.items
+    T.eq(#q, 2, "PC: one other item and one POKe BALL stack")
+    T.eq(q[2].id, 4, "PC: HEAL BALLS become POKe BALLS")
+    T.eq(q[2].qty, 5, "PC: all five")
+    T.eq(#pocket, 4, "the save's own pocket is untouched")
+    T.eq(pocket[1].qty, 95, "the save's own POKe stack is untouched")
+    T.eq(pocket[2].id, NUM.QUICK_BALL, "the save keeps its QUICK BALLS")
+    T.eq(save.storage.items[1].id, NUM.HEAL_BALL, "the save keeps its PC HEAL BALLS")
+    T.check(out.storage.boxes == save.storage.boxes, "boxes pass through")
+  end
+  -- End to end: the engine's own .sav export (SaveConvert.exportSav, the
+  -- path the menu uses) on the imported Emerald cache, then its own import.
+  -- The cartridge must hold no item over Emerald's ITEMS_COUNT.
+  local SaveConvert = require("src.save_convert.SaveConvert")
+  local appdata = os.getenv("APPDATA")
+  local dir = appdata and (appdata:gsub("\\", "/") .. "/pokemon-love2d/emerald")
+  if dir then SaveConvert.setGen3CacheDir("emerald", dir) end
+  local port = {
+    bag = { pockets = { POKE_BALLS = { { id = 4, qty = 5 }, { id = NUM.QUICK_BALL, qty = 10 } } } },
+    storage = { items = { { id = NUM.HEAL_BALL, qty = 3 } }, boxes = {} },
+    party = {}, map = "EM_LITTLEROOT_TOWN", x = 10, y = 10, facing = "down",
+  }
+  local okX, bytes, note = pcall(SaveConvert.exportSav, port, "emerald", nil)
+  if not (okX and type(bytes) == "string") then
+    print("  NOT RUN end-to-end export: " .. tostring(okX and note or bytes))
+  else
+    local okI, back = pcall(SaveConvert.importSav, bytes, nil, "emerald")
+    T.check(okI and type(back) == "table", "the exported cartridge imports: " .. tostring(back))
+    if okI and type(back) == "table" then
+      local maxId, poke = 0, 0
+      local function scan(list)
+        for _, it in ipairs(type(list) == "table" and list or {}) do
+          local n = tonumber(it.id) or ItemsData.toNumericId(it.id) or 0
+          if n > maxId then maxId = n end
+          if n == 4 then poke = poke + (tonumber(it.qty or it.count) or 0) end
+        end
+      end
+      for _, list in pairs((back.bag and back.bag.pockets) or {}) do scan(list) end
+      scan(back.storage and back.storage.items)
+      T.check(maxId > 0 and maxId < 1108, "no custom item number on the cartridge (max " .. maxId .. ")")
+      T.eq(poke, 18, "5 + 10 QUICK + 3 HEAL arrive as 18 POKe BALLS")
+    end
+  end
 end
 T.eq(mult("DREAM_BALL", { species = 1, status = "SLP", mon = { species = 1 } }), 40, "DREAM asleep x4")
 T.eq(mult("DREAM_BALL", plain), 10, "DREAM awake x1")

@@ -10,7 +10,7 @@ zips on one release is what broke the in-launcher updater, because the
 engine caches release assets per REPO and could not tell them apart. Shop
 Events was folded in; there is one mod and one zip now.
 
-## 0.9.30
+## 0.9.31
 
 **Updating from 0.8.8?** Too Many Balls now runs on Emerald too (0.9.23).
 Seventeen new balls on Gold, Silver and Crystal: SPORT BALL, DARK
@@ -24,7 +24,16 @@ with the Land support (0.9.16), and the BALLMAKER profession for every
 player (0.9.17). Kurt re-shells your Pokemon and sells his own Balls
 (0.9.29), and every Bug-Catching Contest gives SPORT BALLS (0.9.28).
 
-**New in 0.9.30 (fixes):**
+**New in 0.9.31 (Emerald):**
+
+- **Exporting to a real cartridge.** Custom Balls in your Bag and item PC
+  become POKe BALLS on the exported cartridge, added to your POKe BALL
+  stack. Your modded save keeps them as they are.
+- **Trading.** A Pokemon caught in a custom Ball now arrives in a trade as a
+  POKe BALL catch, instead of a PREMIER BALL catch. The mod now lists
+  "network" and "affects link" for this.
+
+**Also new (0.9.30, fixes):**
 
 - The Living with the Land start kit always arrives whole. If the PACK was
   too full for half of it, the rest comes on a later map, even after Kurt.
