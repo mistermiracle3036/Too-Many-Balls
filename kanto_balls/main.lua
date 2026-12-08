@@ -78,7 +78,7 @@
 -- versioning with shop_events.)
 
 return function(mod)
-  local VERSION = "0.9.32"
+  local VERSION = "0.9.33"
   -- 0.9.1: 0.9.0 with two comments reworded for modkit's MK301 lint;
   -- 0.9.0 was pushed but never built.
   -- 0.9.0: ROUND 2, the first batch of the approved new balls
@@ -3752,15 +3752,13 @@ local CHIME_PAGES = { "The CHIME hums.\nCommon foes keep", "clear for 250\nquiet
         }
       end
     end
-    -- 0.9.32 capsules (REQUESTS 1511, table A lines 183-184): a HOLLOW
-    -- APRICORN plus a second input.  The design's treat (The Table) and chime
-    -- shard (Johto Mining) are not items, so game items stand in, as above:
-    -- MOOMOO MILK and PEARL (TODO/CONFIRM Desk balls-capsule-inputs-1511).
+    -- 0.9.32 capsules (REQUESTS 1511, table A lines 183-184).  0.9.33: one
+    -- HOLLOW APRICORN alone makes each (Desk balls-capsule-inputs-1511).
     RECIPES[#RECIPES + 1] = { id = LURE_ID, label = "LURE CAPSULE", inputs = {},
-      slots = { { 1, "HLW_APRICORN" }, { 1, "MOOMOO_MILK" } },
+      slots = { { 1, "HLW_APRICORN" } },
       made = { "Made a", "LURE CAPSULE!" } }
     RECIPES[#RECIPES + 1] = { id = CHIME_ID, label = "FILTER CHIME", inputs = {},
-      slots = { { 1, "HLW_APRICORN" }, { 1, "PEARL" } },
+      slots = { { 1, "HLW_APRICORN" } },
       made = { "Made a", "FILTER CHIME!" } }
   end
 

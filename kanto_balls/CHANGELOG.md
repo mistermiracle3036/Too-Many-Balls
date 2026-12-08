@@ -10,11 +10,20 @@ zips on one release is what broke the in-launcher updater, because the
 engine caches release assets per REPO and could not tell them apart. Shop
 Events was folded in; there is one mod and one zip now.
 
-## 0.9.32
+## 0.9.33
 
-**Updating from 0.8.8?** Two new things you can make at a Ball bench
-(0.9.32), Emerald cartridge export and trading (0.9.31), and everything
+**Updating from 0.8.8?** Two new things you can make at a Ball bench,
+the LURE CAPSULE and FILTER CHIME (0.9.32, each made from one HOLLOW
+APRICORN), Emerald cartridge export and trading (0.9.31), and everything
 listed under 0.9.31 below.
+
+**New in 0.9.33:**
+
+- The LURE CAPSULE and the FILTER CHIME are each made from one HOLLOW
+  APRICORN, nothing else. HOLLOW APRICORNS grow in Apricorn Farm's orchard
+  when a BLACK and a GREEN tree stand side by side.
+
+## 0.9.32
 
 **New in 0.9.32 (Gold, Silver, Crystal):**
 
@@ -22,8 +31,7 @@ listed under 0.9.31 below.
   lean toward the rarer Pokemon of the area.
 - **FILTER CHIME.** Use it from the PACK and, for 250 steps, wild Pokemon
   you have already caught stay away. A shiny one still shows up.
-- Both are made at a Ball bench from an apricorn and one other item. The
-  recipes may still change.
+- Both are made at a Ball bench (recipes settled in 0.9.33).
 
 ## 0.9.31
 
