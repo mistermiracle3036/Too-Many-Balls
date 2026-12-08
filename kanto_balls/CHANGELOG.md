@@ -10,7 +10,7 @@ zips on one release is what broke the in-launcher updater, because the
 engine caches release assets per REPO and could not tell them apart. Shop
 Events was folded in; there is one mod and one zip now.
 
-## 0.9.29
+## 0.9.30
 
 **Updating from 0.8.8?** Too Many Balls now runs on Emerald too (0.9.23).
 Seventeen new balls on Gold, Silver and Crystal: SPORT BALL, DARK
@@ -21,9 +21,25 @@ AURA BALL's help with Shadow Pokemon (0.9.20). The "+" Balls take
 TECHNOLOGY (0.9.22). Also since 0.8.8: menus that look like the game's own,
 a no-limit item PC, safer free-ball and Rocket drops, TMC Extras' Living
 with the Land support (0.9.16), and the BALLMAKER profession for every
-player (0.9.17).
+player (0.9.17). Kurt re-shells your Pokemon and sells his own Balls
+(0.9.29), and every Bug-Catching Contest gives SPORT BALLS (0.9.28).
 
-**New in 0.9.29:**
+**New in 0.9.30 (fixes):**
+
+- The Living with the Land start kit always arrives whole. If the PACK was
+  too full for half of it, the rest comes on a later map, even after Kurt.
+  When the Apricorns go to the PC, you are now told so.
+- BALLMAKER counts Balls you made before turning Trainer Journey on, as
+  soon as you CONTINUE.
+- A snag throw at a trainer's Pokemon no longer leaves CASING SCRAP. Scrap
+  is from wild battles only, as intended.
+- A "+" Ball you lack the TECHNOLOGY for says so at once, without asking
+  YES/NO first.
+- "Mist fills the air!" now fits the text box.
+- Emerald: DUSK BALL follows the game's own clock, not the device's.
+  Custom Ball throws now count for the TV's catch reports.
+
+**Also new (0.9.29):**
 
 - **RE-SHELL.** From the BALL CASE, anywhere: move a party Pokemon into
   another Ball you are carrying. It costs that Ball and 500P; the old Ball

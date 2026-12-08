@@ -78,7 +78,7 @@
 -- versioning with shop_events.)
 
 return function(mod)
-  local VERSION = "0.9.29"
+  local VERSION = "0.9.30"
   -- 0.9.1: 0.9.0 with two comments reworded for modkit's MK301 lint;
   -- 0.9.0 was pushed but never built.
   -- 0.9.0: ROUND 2, the first batch of the approved new balls
@@ -2159,7 +2159,7 @@ return function(mod)
         local bonus = hunt.lull or 0
         local raised = math.min(oc and 3.5 or 3, bonus + (oc and 0.75 or 0.5))
         hunt.lull = math.max(bonus, raised)
-        notes[1] = { kind = "message", text = "Mist fills the air!" }
+        notes[1] = { kind = "message", text = "Mist fills\nthe air!" }
       elseif kind == "FROST" or kind == "EMBER" then
         chip(foe, oc and 15 or 10, "enemy", "The shell chipped\nthe wild foe!", notes)
       elseif kind == "BOUNCE" and battle.random(100) < (oc and 75 or 60) then
@@ -2242,7 +2242,10 @@ return function(mod)
     -- follows the Ball's own.
     local function salvage(p)
       local battle = p.battle
-      if not (type(battle) == "table" and battle.wild == true) then return end
+      -- 0.9.30 (REQUESTS 2255): Pokemon Snag sets battle.wild = true for
+      -- the length of a snag throw at a trainer's Pokemon, so the trainer
+      -- record is the real answer.
+      if not (type(battle) == "table" and battle.wild == true and battle.trainer == nil) then return end
       if not (type(p.rate) == "number" and p.rate > 0) then return end
       if type(battle.random) ~= "function" then return end
       if not (scrapUsable and scrapUsable()) then return end
@@ -3941,10 +3944,14 @@ return function(mod)
     syncBallmaker()
   end
   if GEN2 then
-    mod.events:on("game.ready", function()
+    -- 0.9.30 (REQUESTS 2255): game.ready runs on the boot save; CONTINUE
+    -- adopts the real slot later and emits save.loaded, so sync there too.
+    local function syncNow()
       local ok, err = pcall(syncBallmaker)
       if not ok then Runtime.reportError("kanto_balls", "BALLMAKER " .. tostring(err)) end
-    end)
+    end
+    mod.events:on("game.ready", syncNow)
+    mod.events:on("save.loaded", syncNow)
   end
 
   local function recipeUnlocked(save, recipe)
@@ -4613,8 +4620,10 @@ return function(mod)
         elseif row.kind == "recipe" then
           -- Ask only when it can be made; otherwise craft() refuses
           -- (spending nothing) and says why, exactly as before.
+          -- 0.9.30 (REQUESTS 2255): a "+" Ball short of TECHNOLOGY is not
+          -- ready either; craft() says why without a YES/NO first.
           local _, ready = self:readiness(row.recipe)
-          if ready then
+          if ready and techOk(row.recipe) then
             self.confirm = { recipe = row.recipe, choice = 1 }
           else
             self:make(row.recipe)
@@ -4849,7 +4858,10 @@ return function(mod)
     -- before Kurt). Recorded per item, so a refusal retries only what is left
     -- and nothing is given twice. Bag first, then the PC.
     local START_KIT = { { "RED_APRICORN", 2 }, { "PNK_APRICORN", 2 } }
-    local function giveStartKit()
+    -- 0.9.30 (REQUESTS 2255): the PC line goes into the CALLER's one script
+    -- (rows), because a second queueScript in the same call is refused while
+    -- the first page is open and the line was lost.
+    local function giveStartKit(rows)
       local got = mod.save:get("lwlKit")
       if type(got) ~= "table" then got = {} end
       local toPc = false
@@ -4864,7 +4876,7 @@ return function(mod)
         end
       end
       mod.save:set("lwlKit", got)
-      if toPc then mod.world:queueScript({ { "text", Overflow.LINE } }) end
+      if toPc then rows[#rows + 1] = { "text", Overflow.LINE } end
     end
 
     local function giveEarlyCase(game)
@@ -4872,12 +4884,20 @@ return function(mod)
       local id = map and map.id
       if id == nil or id == lwlLastMap then return false end
       lwlLastMap = id
-      if mod.save:get("caseGiven") then return false end
       if not lwlOn() then return false end
-      if mod.save:get("lwlCaseGiven") then
-        giveStartKit()
+      -- 0.9.30 (REQUESTS 2255): the kit retry comes BEFORE the caseGiven
+      -- return, so a kit half-refused for room still arrives after Kurt's
+      -- handover.  A finished kit is a no-op here.  A save past Kurt that
+      -- never STARTED a kit (lwlKit unset, from before the kit existed)
+      -- still gets none, as before.
+      if mod.save:get("lwlCaseGiven")
+          and not (mod.save:get("caseGiven") and type(mod.save:get("lwlKit")) ~= "table") then
+        local rows = {}
+        giveStartKit(rows)
+        if #rows > 0 then mod.world:queueScript(rows) end
         return false
       end
+      if mod.save:get("caseGiven") then return false end
       local save = game.save
       if not (save and save.inventory) then return false end
       if (save.inventory[CASE_ID] or 0) > 0 then
@@ -4892,8 +4912,9 @@ return function(mod)
         return false
       end
       mod.save:set("lwlCaseGiven", true)
-      mod.world:queueScript({ { "text", EARLY_CASE_LINE } })
-      giveStartKit()
+      local rows = { { "text", EARLY_CASE_LINE } }
+      giveStartKit(rows)
+      mod.world:queueScript(rows)
       return true
     end
     earlyCaseReset = function() lwlLastMap = nil end

@@ -3221,6 +3221,17 @@ do
     enterMap(rec, game, "ROUTE_31")
     check(inv0.RED_APRICORN == 2 and inv0.PNK_APRICORN == 2, label .. " start kit not given once to an older save")
     inv0.RED_APRICORN, inv0.PNK_APRICORN = nil, nil
+    -- 0.9.30 (REQUESTS 2255 #7): a kit half-refused for room before Kurt's
+    -- handover still delivers its missing half afterwards, once.
+    rec.saveStore.lwlKit = { RED_APRICORN = true }
+    rec.saveStore.caseGiven = true
+    enterMap(rec, game, "ROUTE_32")
+    check(inv0.PNK_APRICORN == 2 and inv0.RED_APRICORN == nil,
+      label .. " half a start kit was not finished after Kurt")
+    enterMap(rec, game, "ROUTE_33")
+    check(inv0.PNK_APRICORN == 2, label .. " the kit's second half came twice")
+    rec.saveStore.caseGiven = nil
+    inv0.RED_APRICORN, inv0.PNK_APRICORN = nil, nil
 
     -- C. The start set (2026-12-02): POKE, HEAL, NEST,
     -- PREMIER, NET; a POKE BALL SMITH also has FRIEND and DRIFT (design 4B).
@@ -3287,6 +3298,21 @@ do
     -- A reload re-syncs without double counting (tags are per kind).
     for _, fn in ipairs(rec.events["game.ready"] or {}) do pcheck(label .. " ready again", fn, { game = game }) end
     check(profPoints == 6, label .. " a reload changed the profession points (" .. profPoints .. ")")
+    -- 0.9.30 (REQUESTS 2255 #4): CONTINUE adopts the slot after game.ready
+    -- and emits save.loaded; a craft recorded there that Journey never saw
+    -- is paid then, once.
+    check(#(rec.events["save.loaded"] or {}) >= 1, label .. " no BALLMAKER sync on save.loaded")
+    local fc = rec.saveStore.lwlFirstCrafts
+    if type(fc) == "table" then
+      fc.KB_TEST_KIND = true
+      for _, fn in ipairs(rec.events["save.loaded"] or {}) do pcheck(label .. " save.loaded", fn, {}) end
+      check(profPoints == 7, label .. " CONTINUE missed a recorded craft (" .. profPoints .. ")")
+      for _, fn in ipairs(rec.events["save.loaded"] or {}) do pcheck(label .. " save.loaded again", fn, {}) end
+      check(profPoints == 7, label .. " CONTINUE counted a craft twice (" .. profPoints .. ")")
+      fc.KB_TEST_KIND = nil
+    else
+      check(false, label .. " lwlFirstCrafts not in the save store")
+    end
 
     -- E. Kurt (more recipes and the apricorn farm;
     -- CHERISH kept): no second case, the whole
@@ -3498,6 +3524,26 @@ do
       label .. " SLAG BALL+ made at TECHNOLOGY 49")
     check(s6.message and s6.message[1] == "Needs more" and s6.message[2] == "TECHNOLOGY.",
       label .. " short of TECHNOLOGY says so")
+    -- 0.9.30 (REQUESTS 2255 #11): A on that row says so at once, no YES/NO.
+    do
+      local inv7 = inv6
+      inv7.BLK_APRICORN, inv7.HARD_STONE, inv7.CASING_SCRAP = 1, 1, 2
+      local s7 = newFn6(game6)
+      local at
+      for i, r in ipairs(s7:rows()) do
+        if r.recipe and r.recipe.id == "SLAG_BALL_OC" then at = i end
+      end
+      check(at ~= nil, label .. " SLAG BALL+ row missing for the A test")
+      if at then
+        s7.index = at
+        _G.__PRESS = "a"
+        pcheck(label .. " press A on a TECHNOLOGY-short row", s7.update, s7)
+        _G.__PRESS = nil
+        check(s7.confirm == nil and s7.message and s7.message[2] == "TECHNOLOGY.",
+          label .. " a TECHNOLOGY-short row asked YES/NO")
+      end
+      inv7.BLK_APRICORN, inv7.HARD_STONE, inv7.CASING_SCRAP = 1, 1, 2
+    end
     inv6.SLAG_BALL = 0
     s6:make(byId.SLAG_BALL)
     check(inv6.SLAG_BALL == 1, label .. " a plain row asked for TECHNOLOGY")
@@ -3594,6 +3640,7 @@ do
           return vanillaCaught == true, o.catchRate
         end, id, b.enemy, opts.def, opts)
         salvageDraw = not caught and type(rate) == "number" and rate > 0 and b.wild == true
+          and b.trainer == nil
         emit("battle.ball_thrown", { battle = b, ball = id, mon = b.enemy, caught = caught, rate = rate })
       end }
       screenType.useItem(screen, id)
@@ -3903,6 +3950,12 @@ do
       t = toss(b, "POKE_BALL", {}, false, nil, 0)
       check(rec.saveStore.tacticalScrapOwed == 1, "a trainer battle leaves no scrap")
       b.wild = true
+      -- 0.9.30 (REQUESTS 2255 #9): Pokemon Snag flips wild on for a snag
+      -- throw at a trainer's Pokemon; the trainer record still says no.
+      b.trainer = { name = "GRUNT" }
+      t = toss(b, "POKE_BALL", {}, false, nil, 0)
+      check(rec.saveStore.tacticalScrapOwed == 1, "a snag throw at a trainer leaves no scrap")
+      b.trainer = nil
       -- No scrap, and no draw for it, until the player can use it: without
       -- the BALL CASE, or with Living with the Land on before Kurt.
       local function noScrapDraw(label)

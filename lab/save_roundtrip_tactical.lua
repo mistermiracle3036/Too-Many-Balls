@@ -23,20 +23,20 @@ local old = {
   inventory = { POKE_BALL = 5, DRIFT_BALL = 2, BLK_APRICORN = 3 },
   bagOrder = { "POKE_BALL", "DRIFT_BALL", "BLK_APRICORN" },
   pcItems = { ULTRA_BALL = 1 },
-  mods = { kanto_balls = { caseGiven = true, lwlFirstCrafts = { DRIFT_BALL = true } } },
+  modData = { kanto_balls = { caseGiven = true, lwlFirstCrafts = { DRIFT_BALL = true } } },
 }
 local oldBack = S.decode(S.encode(old))
-check(oldBack and oldBack.inventory.DRIFT_BALL == 2 and oldBack.mods.kanto_balls.caseGiven == true,
+check(oldBack and oldBack.inventory.DRIFT_BALL == 2 and oldBack.modData.kanto_balls.caseGiven == true,
   "0.9.17 save reads back")
-check(oldBack and oldBack.mods.kanto_balls.tacticalScrapOwed == nil
-  and oldBack.mods.kanto_balls.tacticalBrushOwed == nil, "old save has no owed keys (reads as 0)")
+check(oldBack and oldBack.modData.kanto_balls.tacticalScrapOwed == nil
+  and oldBack.modData.kanto_balls.tacticalBrushOwed == nil, "old save has no owed keys (reads as 0)")
 
 -- A save after this build: every new id in the Bag (99 and 1) and the PC,
 -- owed scrap and berries, and a caught Pokemon in each new Ball.
 local new = {
   inventory = {}, bagOrder = {}, pcItems = {},
   party = {},
-  mods = { kanto_balls = { caseGiven = true, tacticalScrapOwed = 3, tacticalBrushOwed = 2,
+  modData = { kanto_balls = { caseGiven = true, tacticalScrapOwed = 3, tacticalBrushOwed = 2,
     lwlCaseGiven = true, lwlKit = { RED_APRICORN = true, PNK_APRICORN = true },
     -- 0.9.29 Kurt's shelf: today's stock, one sold.
     kurtStock = { day = 7, items = {
@@ -60,15 +60,28 @@ if back then
     check(back.pcItems[id] == i, "PC " .. id)
     check(back.party[i].caughtBall == id, "caughtBall " .. id)
   end
-  check(back.mods.kanto_balls.tacticalScrapOwed == 3 and back.mods.kanto_balls.tacticalBrushOwed == 2,
+  check(back.modData.kanto_balls.tacticalScrapOwed == 3 and back.modData.kanto_balls.tacticalBrushOwed == 2,
     "owed scrap and berries survive")
-  check(back.mods.kanto_balls.lwlKit.RED_APRICORN == true and back.mods.kanto_balls.lwlKit.PNK_APRICORN == true,
+  check(back.modData.kanto_balls.lwlKit.RED_APRICORN == true and back.modData.kanto_balls.lwlKit.PNK_APRICORN == true,
     "start kit record survives")
-  local ks = back.mods.kanto_balls.kurtStock
+  local ks = back.modData.kanto_balls.kurtStock
   check(ks and ks.day == 7 and #ks.items == 4 and ks.items[1].sold == 1 and ks.items[2].sold == nil
       and ks.items[4].id == "CRADLE_BALL" and ks.items[4].price == 3500, "Kurt's stock survives in order")
   check(back.player.money == 12345, "money survives a re-shell fee")
   check(S.encode(back) == text, "second write is byte-identical")
+  -- 0.9.30 (REQUESTS 2255 #12): the bucket lives where Game2:adoptSave binds
+  -- it (save.modData), and the Gen 2 loader's own Save.normalize keeps it.
+  local okN, Save = pcall(require, "src.core.gen2.Save")
+  if okN and Save.normalize then
+    local okR, norm = pcall(Save.normalize, S.decode(text))
+    norm = (okR and type(norm) == "table") and norm or nil
+    check(norm and norm.modData and norm.modData.kanto_balls
+      and norm.modData.kanto_balls.tacticalScrapOwed == 3
+      and norm.modData.kanto_balls.kurtStock and norm.modData.kanto_balls.kurtStock.day == 7,
+      "Save.normalize keeps the kanto_balls bucket (" .. tostring(okR and "ran" or norm) .. ")")
+  else
+    check(false, "src.core.gen2.Save did not load")
+  end
 end
 print(("save_roundtrip_tactical: %d checks, %d failures"):format(checks, fails))
 os.exit(fails == 0 and 0 or 1)

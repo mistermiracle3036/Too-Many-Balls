@@ -109,8 +109,17 @@ return function(mod, VERSION)
     local okT, Rtc = pcall(require, "src.core.game3.rtc")
     local s = sessionOf(session)
     if okT and Rtc and Rtc.enabled and Rtc.enabled(s) then
-      local info = Rtc.getInfo(s)
-      local h = info and tonumber(info.hour)
+      -- 0.9.30 (REQUESTS 2255): the GAME's hour -- host time plus the
+      -- save's clock offset (Rtc.calcLocalTime, pokeemerald rtc.c) -- not
+      -- the host's own (Rtc.getInfo).
+      local h
+      if Rtc.calcLocalTime then
+        local okL, t = pcall(Rtc.calcLocalTime, s)
+        h = okL and type(t) == "table" and tonumber(t.hours) or nil
+      else
+        local info = Rtc.getInfo(s)
+        h = info and tonumber(info.hour)
+      end
       if h and (h >= 18 or h < 4) then return 30 end
     end
     local okB, BattleBg = pcall(require, "src.core.game3.battle.bg")
@@ -145,6 +154,19 @@ return function(mod, VERSION)
   Catching.ballMultiplier = function(itemId, foe, st, session, ...)
     local num = ItemsData.toNumericId(itemId) or tonumber(itemId)
     local b = num and BY_NUM[num]
+    -- 0.9.30 (REQUESTS 2255): tryCatch counts a throw at catchAttempts[ball
+    -- - 1] just before this runs, and the TV reports read only slots 1-11,
+    -- so a custom throw counted for nothing.  Move it to the POKe BALL slot
+    -- (3), the same fallback as trade and export.  A move, so a second call
+    -- for the same throw moves nothing.
+    if b and type(st) == "table" and type(st.battleResults) == "table" then
+      local at = st.battleResults.catchAttempts
+      local n = type(at) == "table" and tonumber(at[num - 1]) or 0
+      if n > 0 then
+        at[3] = math.min(255, (tonumber(at[3]) or 0) + n)
+        at[num - 1] = nil
+      end
+    end
     local rule = b and RULES[b.id]
     if rule then
       local ok, m = pcall(rule, foe, st, session)
@@ -162,6 +184,12 @@ return function(mod, VERSION)
     end)
     if not ok then report("HEAL BALL: %s", tostring(err)) end
   end)
+
+  -- TODO/CONFIRM (REQUESTS 2255 #6): a trade sends a custom-ball catch as a
+  -- PREMIER BALL -- src/link/Protocol.lua packMon3 clamps the ball to 1-12.
+  -- Fixing it here means wrapping a src.link module, which needs the
+  -- `network` permission and affects_link=true in the manifest; that is the
+  -- developer's call (Desk), so it is not done yet.
 
   ------------------------------------------------------------------------
   -- POCKET.  ItemsData.applyProfile refills CAPACITY from the profile and

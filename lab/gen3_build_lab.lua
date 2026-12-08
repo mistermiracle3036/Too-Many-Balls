@@ -52,7 +52,7 @@ T.eq(loader.mods.kanto_balls and loader.mods.kanto_balls.failed, nil, "kanto_bal
 for _, e in ipairs(loader.errors or {}) do print("  loader error: " .. tostring(e)) end
 require("src.mods.Gen3Compat").applyMerged({ data = data, options = {} })
 local EX = loader.exports.kanto_balls or {}
-T.eq(EX.version, "0.9.23", "exports carry the version")
+T.eq(EX.version, "0.9.30", "exports carry the version")
 
 local Schemas = require("src.mods.Schemas")
 local Catching = require("src.core.game3.battle.catching")
@@ -80,10 +80,13 @@ end
 
 -- 2. Catch rules (x10).  The clock is stubbed so the test does not depend
 -- on the hour it runs at.
-local hour, clock = 12, true
+-- 0.9.30 (REQUESTS 2255 #5): the HOST clock and the GAME clock (host plus
+-- the save's offset, calcLocalTime) are stubbed apart; `hour` is the game's.
+local hour, clock, hostHour = 12, true, 12
 package.loaded["src.core.game3.rtc"] = {
   enabled = function() return clock end,
-  getInfo = function() return { hour = hour } end,
+  getInfo = function() return { hour = hostHour } end,
+  calcLocalTime = function() return { hours = hour, minutes = 0, seconds = 0, days = 0 } end,
 }
 local BattleBg = require("src.core.game3.battle.bg")
 local CAVE = BattleBg.TERRAIN.CAVE
@@ -105,6 +108,20 @@ T.eq(mult("DUSK_BALL", plain, { terrain = GRASS }), 10, "DUSK at 04:00 x1")
 hour, clock = 21, false
 T.eq(mult("DUSK_BALL", plain, { terrain = GRASS }), 10, "DUSK with no clock x1")
 clock, hour = true, 12
+hostHour = 21
+T.eq(mult("DUSK_BALL", plain, { terrain = GRASS }), 10, "DUSK reads the game's noon, not the host's 21:00")
+hour, hostHour = 21, 12
+T.eq(mult("DUSK_BALL", plain, { terrain = GRASS }), 30, "DUSK reads the game's 21:00, not the host's noon")
+hour = 12
+-- 0.9.30 (REQUESTS 2255 #10): a custom throw counts in the POKe BALL slot
+-- the TV reports read, once, however often the odds are asked.
+do
+  local st = { battleResults = { catchAttempts = { [NUM.QUICK_BALL - 1] = 1, [3] = 2 } } }
+  mult("QUICK_BALL", plain, st)
+  mult("QUICK_BALL", plain, st)
+  T.eq(st.battleResults.catchAttempts[3], 3, "a QUICK throw counts as a POKe BALL throw")
+  T.eq(st.battleResults.catchAttempts[NUM.QUICK_BALL - 1], nil, "the off-table slot is emptied")
+end
 T.eq(mult("DREAM_BALL", { species = 1, status = "SLP", mon = { species = 1 } }), 40, "DREAM asleep x4")
 T.eq(mult("DREAM_BALL", plain), 10, "DREAM awake x1")
 T.eq(mult("FAST_BALL", { species = 101, mon = { species = 101, level = 30 } }), 40, "FAST on Electrode x4")
