@@ -10,7 +10,7 @@ zips on one release is what broke the in-launcher updater, because the
 engine caches release assets per REPO and could not tell them apart. Shop
 Events was folded in; there is one mod and one zip now.
 
-## 0.9.24
+## 0.9.25
 
 **Updating from 0.8.8?** Too Many Balls now runs on Emerald too (0.9.23).
 Sixteen new balls on Gold, Silver and Crystal: DARK
@@ -23,12 +23,24 @@ a no-limit item PC, safer free-ball and Rocket drops, TMC Extras' Living
 with the Land support (0.9.16), and the BALLMAKER profession for every
 player (0.9.17).
 
-**New in 0.9.24:**
+**New in 0.9.25:**
+
+- **Full names with TMC Extras.** BOOMRANGBALL and BOMBOMB BALL are squeezed
+  to fit the Bag. With TMC Extras' wider Bag they now show as BOOMERANG BALL
+  and BOMB-BOMB BALL. Without it, nothing changes.
+
+**Also new since 0.9.23 (0.9.24):**
 
 - **Kurt opens the apricorn orchard late, too.** If he gave you the BALL
   CASE while Living with the Land was off, turning it on later left Apricorn
   Farm's plots saying to ask Kurt, forever. Now any later talk with him opens
   them.
+
+## 0.9.24
+
+- **Kurt opens the apricorn orchard late, too.** Any later talk with Kurt
+  opens Apricorn Farm's plots if the BALL CASE was handed over with Living
+  with the Land off.
 
 ## 0.9.23
 

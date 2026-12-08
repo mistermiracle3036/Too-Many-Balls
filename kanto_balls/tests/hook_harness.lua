@@ -3386,6 +3386,15 @@ do
           local name = row[1] .. (tier == 2 and " BALL+" or " BALL")
           local item = rec.registries.items[id]
           check(item and item.name == name and #name <= 12, id .. " Bag label")
+          if row[1] == "SLAG" and tier == 1 then
+            -- Full-names rule: the two squeezed names carry their full ones;
+            -- a name that fits carries none.
+            local boom = rec.registries.items.BOOMERANG_BALL
+            local bomb = rec.registries.items.BOMB_BOMB_BALL
+            check(boom and boom.fullName == "BOOMERANG BALL", "BOOMERANG BALL has no fullName")
+            check(bomb and bomb.fullName == "BOMB-BOMB BALL", "BOMB-BOMB BALL has no fullName")
+            check(item and item.fullName == nil, "SLAG BALL got a fullName it does not need")
+          end
           if item then
             local first, second = item.description:match("^([^\n]+)\n([^\n]+)$")
             check(first and #first <= 18 and #second <= 18, id .. " Bag description")

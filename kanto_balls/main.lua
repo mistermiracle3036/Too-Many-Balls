@@ -78,7 +78,7 @@
 -- versioning with shop_events.)
 
 return function(mod)
-  local VERSION = "0.9.24"
+  local VERSION = "0.9.25"
   -- 0.9.1: 0.9.0 with two comments reworded for modkit's MK301 lint;
   -- 0.9.0 was pushed but never built.
   -- 0.9.0: ROUND 2, the first batch of the approved new balls
@@ -682,6 +682,13 @@ return function(mod)
   -- a mod's record there (see the header), so registering one would
   -- just be dead weight; the behavior lives in the catch.rate wrap.
   ----------------------------------------------------------------------
+  -- Full-names rule (exchange/decisions/2026-12-07-full-names-everywhere.md):
+  -- a name squeezed into the PACK's 12 columns keeps its full name on the
+  -- record, which TMC Extras reads for its wider PACK, and a row in
+  -- exchange/item_full_names.json. Items schema top-level records keep
+  -- unknown fields (engine src/mods/Schemas.lua:210-218), on Red and Crystal.
+  local FULL_NAMES = { BOOMERANG_BALL = "BOOMERANG BALL", BOMB_BOMB_BALL = "BOMB-BOMB BALL" }
+
   local function registerBall(id, name, price, ballRecord)
     -- [DEV] CHEAP BALLS: every ball this mod sells costs 1, so a shelf
     -- can be cleared for testing without grinding money first.
@@ -698,7 +705,7 @@ return function(mod)
     -- Nothing on Gold needs it: the bag and the battle both route on
     -- `pocket`, which the game.ready block below stamps.
     local record = { id = id, name = name, price = price, tossable = true,
-                     description = BALL_DESC[id] }
+                     description = BALL_DESC[id], fullName = FULL_NAMES[id] }
     if not GEN2 then record.ball = id end
     mod.content.items:register(id, record)
     if GEN2 then return end
