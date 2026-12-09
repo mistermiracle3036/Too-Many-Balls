@@ -78,7 +78,7 @@
 -- versioning with shop_events.)
 
 return function(mod)
-  local VERSION = "0.9.34"
+  local VERSION = "0.9.35"
   -- 0.9.1: 0.9.0 with two comments reworded for modkit's MK301 lint;
   -- 0.9.0 was pushed but never built.
   -- 0.9.0: ROUND 2, the first batch of the approved new balls
@@ -2092,6 +2092,7 @@ local CHIME_PAGES = { "The CHIME hums.\nCommon foes keep", "clear for 250\nquiet
     -- Set by a missed BOOMERANG BALL, paid after the throw is spent.
     local refundOwed
     local chaseHold = setmetatable({}, { __mode = "k" })
+    local teleportHold = setmetatable({}, { __mode = "k" })
 
     -- A ticket identifies the exact throw that reached our catch hook. A guard
     -- that resolved a throw upstream still emits ball_thrown, but has no ticket.
@@ -2263,6 +2264,7 @@ local CHIME_PAGES = { "The CHIME hums.\nCommon foes keep", "clear for 250\nquiet
           and isRunner(foe.species) then
         -- Battle:tryEnemyFlee is wrapped below to answer "no" once.
         chaseHold[battle] = true
+        teleportHold[battle] = true   -- 0.9.35: TELEPORT fails this turn too
         notes[#notes + 1] = { kind = "message",
           text = "It can't get away\nthis turn!" }
       end
@@ -2339,12 +2341,12 @@ local CHIME_PAGES = { "The CHIME hums.\nCommon foes keep", "clear for 250\nquiet
     -- The hold lasts one turn: closeTurn emits battle.turn_ended after the
     -- enemy's half, where tryEnemyFlee ran (or was skipped by a faint).
     mod.events:on("battle.turn_ended", function(p)
-      if p and p.battle then chaseHold[p.battle] = nil end
+      if p and p.battle then chaseHold[p.battle] = nil; teleportHold[p.battle] = nil end
       local hunt = p and hunts[p.battle]
       if hunt then hunt.escape = hunt.escape == "armed" and "ready" or nil end
     end)
     mod.events:on("battle.ended", function(p)
-      if p and p.battle then chaseHold[p.battle] = nil end
+      if p and p.battle then chaseHold[p.battle] = nil; teleportHold[p.battle] = nil end
       local b = p and p.battle
       if type(b) == "table" then hunts[b.battle or b] = nil end
     end)
@@ -2376,6 +2378,41 @@ local CHIME_PAGES = { "The CHIME hums.\nCommon foes keep", "clear for 250\nquiet
           return false
         end
         return vanillaFlee(self, ...)
+      end
+
+      -- 0.9.35 (REQUESTS 1220, Desk balls-review-1220 Q1 "Block TELEPORT
+      -- too"): "It can't get away this turn!" must also stop a wild
+      -- TELEPORT that turn.  EFFECT_TELEPORT ends the battle without asking
+      -- tryEnemyFlee (gen2/Battle.lua EFFECT_TELEPORT), and useMove finds
+      -- it through Battle.moveEffectRecordFor (its own copy of the record,
+      -- built at load), so the guard wraps the LOOKUP, not MOVE_EFFECTS.
+      -- The failure is the engine's own: markMissed + "But it failed!",
+      -- exactly what its local fail() does.  Cleared with the hold at
+      -- battle.turn_ended / battle.ended.
+      Battle2._kbTeleportOriginals = Battle2._kbTeleportOriginals
+        or { moveEffectRecordFor = Battle2.moveEffectRecordFor }
+      local vanillaRecordFor = Battle2._kbTeleportOriginals.moveEffectRecordFor
+      if vanillaRecordFor then
+        Battle2.moveEffectRecordFor = function(data, effect, ...)
+          local rec = vanillaRecordFor(data, effect, ...)
+          if effect ~= "EFFECT_TELEPORT" or type(rec) ~= "table"
+              or type(rec.run) ~= "function" then
+            return rec
+          end
+          local run = rec.run
+          local guarded = {}
+          for k, v in pairs(rec) do guarded[k] = v end
+          guarded.run = function(self, attacker, ...)
+            if teleportHold[self] and self.sideOf and self:sideOf(attacker) == "enemy" then
+              teleportHold[self] = nil
+              self:markMissed()
+              self:emit({ kind = "message", text = self:romText("ButItFailedText") })
+              return
+            end
+            return run(self, attacker, ...)
+          end
+          return guarded
+        end
       end
 
       local Screen2 = require("src.ui.gen2.BattleState")

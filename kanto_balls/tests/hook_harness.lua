@@ -208,6 +208,13 @@ local function engineStubs(generation, versionId, engineLine)
     -- every runner, like ALWAYS_FLEE does for a roamer.
     ["src.battle.gen2.Battle"] = {
       tryEnemyFlee = function(self) return true end,
+      -- 0.9.35: TELEPORT is found through this lookup; its run "teleports".
+      moveEffectRecordFor = function(_, effect)
+        if effect == "EFFECT_TELEPORT" then
+          return { kind = "primary", run = function(self) self.fled = true end }
+        end
+        return nil
+      end,
       -- 0.9.4: a move that returns before turnsTaken++ (Mirror Move with
       -- nothing to copy, Battle.lua useMove) -- does nothing at all here.
       useMove = function() end,
@@ -2404,6 +2411,31 @@ do
     end
     check(Battle2.tryEnemyFlee(chased2) == true,
       label .. " CHASE hold survived turn_ended")
+    -- 0.9.35 (Desk balls-review-1220 Q1): a held ABRA's TELEPORT fails that
+    -- turn with the engine's own "But it failed!"; the next turn it works.
+    do
+      local _, held = throw("CHASE_BALL", { species = "ABRA" }, false)
+      local said = {}
+      held.player = held.player or {}
+      held.sideOf = function(self, m) return m == self.player and "player" or "enemy" end
+      held.markMissed = function(self) self.missed = true end
+      held.romText = function(_, id) return id end
+      held.emit = function(_, e) said[#said + 1] = e.text end
+      local foe = held.enemy or {}
+      local tele = Battle2.moveEffectRecordFor(nil, "EFFECT_TELEPORT")
+      tele.run(held, held.player)
+      check(held.fled == true, label .. " the hold stopped the PLAYER's own TELEPORT")
+      held.fled = nil
+      tele = Battle2.moveEffectRecordFor(nil, "EFFECT_TELEPORT")
+      tele.run(held, foe)
+      check(held.fled == nil and held.missed and said[#said] == "ButItFailedText",
+        label .. " a held ABRA still TELEPORTED away")
+      for _, fn in ipairs(rec.events["battle.turn_ended"] or {}) do fn({ battle = held }) end
+      Battle2.moveEffectRecordFor(nil, "EFFECT_TELEPORT").run(held, foe)
+      check(held.fled == true, label .. " TELEPORT stayed blocked past the turn")
+      check(Battle2.moveEffectRecordFor(nil, "EFFECT_SKETCH") == nil,
+        label .. " the TELEPORT guard touched another effect")
+    end
     local _, plain = throw("CHASE_BALL", { species = "PIDGEY" }, false)
     check(Battle2.tryEnemyFlee(plain) == true,
       label .. " CHASE pinned a non-runner (should not touch it)")

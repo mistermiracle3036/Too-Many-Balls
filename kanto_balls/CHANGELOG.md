@@ -10,12 +10,19 @@ zips on one release is what broke the in-launcher updater, because the
 engine caches release assets per REPO and could not tell them apart. Shop
 Events was folded in; there is one mod and one zip now.
 
-## 0.9.34
+## 0.9.35
 
 **Updating from 0.8.8?** Two new things you can make at a Ball bench,
 the LURE CAPSULE and FILTER CHIME (0.9.32, each made from one HOLLOW
-APRICORN), Emerald cartridge export and trading (0.9.31), three fixes
-(0.9.34), and everything listed under 0.9.31 below.
+APRICORN), Emerald cartridge export and trading (0.9.31), four fixes
+(0.9.34, 0.9.35), and everything listed under 0.9.31 below.
+
+**New in 0.9.35:**
+
+- When a CHASE BALL misses and says "It can't get away this turn!", a wild
+  ABRA can no longer TELEPORT away that turn either: its TELEPORT fails.
+
+## 0.9.34
 
 **New in 0.9.34 (fixes):**
 
