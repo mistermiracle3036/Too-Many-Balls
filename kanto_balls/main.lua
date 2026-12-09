@@ -78,7 +78,7 @@
 -- versioning with shop_events.)
 
 return function(mod)
-  local VERSION = "0.9.33"
+  local VERSION = "0.9.34"
   -- 0.9.1: 0.9.0 with two comments reworded for modkit's MK301 lint;
   -- 0.9.0 was pushed but never built.
   -- 0.9.0: ROUND 2, the first batch of the approved new balls
@@ -976,8 +976,30 @@ local CHIME_PAGES = { "The CHIME hums.\nCommon foes keep", "clear for 250\nquiet
       end
       -- \f is a new page (TextBox markers), so the PC line is its own box.
       if premierToPc then line = line .. "\f" .. Overflow.LINE end
-      game.data.text["_PokemartBoughtItemText"] = line
-      boughtText.swapped = true
+      -- 0.9.34 (REQUESTS 1220, review :848): the till sound -- and so this
+      -- listener -- runs in the receipt box's preSound, AFTER TextBox.new
+      -- has already paged the receipt text (ShopMenu.lua:134-142;
+      -- TextBox.lua:179 pages, :488-491 preSound).  Swapping the shared
+      -- text therefore showed the bonus one purchase LATE.  Re-page the
+      -- live receipt instead, so THIS purchase says it and the next one
+      -- reads the game's own text untouched.
+      local top = game.stack and game.stack.top and game.stack:top()
+      local repaged = false
+      if top and top.preSound and type(top.pages) == "table" then
+        local okTB, TextBox = pcall(require, "src.render.TextBox")
+        if okTB and TextBox.paginate and TextBox.substitute then
+          local okP, pages = pcall(TextBox.paginate,
+            TextBox.substitute(game, line), top.maxCols, false)
+          if okP and type(pages) == "table" and #pages > 0 then
+            top.pages = pages
+            repaged = true
+          end
+        end
+      end
+      if not repaged then
+        game.data.text["_PokemartBoughtItemText"] = line
+        boughtText.swapped = true
+      end
     end
     mod.log:info("awarded %d free PREMIER BALL(s)", award)
   end)
@@ -1367,6 +1389,12 @@ local CHIME_PAGES = { "The CHIME hums.\nCommon foes keep", "clear for 250\nquiet
       mon.stats = stats
       mon.maxHp = stats.hp
       mon.hp = stats.hp
+      -- 0.9.34 (REQUESTS 1220, review :1235): a wild mon that landed
+      -- MIMIC carries its real moves in volatile.mimicMoves
+      -- (gen2/Battle.lua EFFECT_MIMIC), and completeBattle's
+      -- clearAllVolatiles -> clearVolatile writes them BACK over mon.moves
+      -- after this reset.  Drop the stash so the level-1 set stays.
+      if type(mon.volatile) == "table" then mon.volatile.mimicMoves = nil end
 
       -- DO NOT "TIDY" THIS INTO Mon.refreshStats(mon, data). It is the
       -- same three lines to look at and is not the same behaviour:
@@ -3122,7 +3150,13 @@ local CHIME_PAGES = { "The CHIME hums.\nCommon foes keep", "clear for 250\nquiet
     Chrome.print("<LV>" .. tostring(mon.level or 0), 8, 2)
     if GEN2 then
       local traits = {}
-      if mon.shiny == true or ReviewMon.vanillaShiny(mon.dvs or {}) then
+      -- 0.9.34 (REQUESTS 1220, review :2392): mon.shiny is the engine's
+      -- answer once a shiny.roll hook has spoken (gen2/Mon.lua Mon.new,
+      -- Mon.isShiny), and every other screen draws from it.  The DV
+      -- pattern is only a fallback for a record that never got the field.
+      local shiny = mon.shiny
+      if shiny == nil then shiny = ReviewMon.vanillaShiny(mon.dvs or {}) end
+      if shiny == true then
         traits[#traits + 1] = "SHINY"
       end
       local gender = mon.gender

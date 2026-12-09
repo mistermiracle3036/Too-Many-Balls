@@ -10,12 +10,23 @@ zips on one release is what broke the in-launcher updater, because the
 engine caches release assets per REPO and could not tell them apart. Shop
 Events was folded in; there is one mod and one zip now.
 
-## 0.9.33
+## 0.9.34
 
 **Updating from 0.8.8?** Two new things you can make at a Ball bench,
 the LURE CAPSULE and FILTER CHIME (0.9.32, each made from one HOLLOW
-APRICORN), Emerald cartridge export and trading (0.9.31), and everything
-listed under 0.9.31 below.
+APRICORN), Emerald cartridge export and trading (0.9.31), three fixes
+(0.9.34), and everything listed under 0.9.31 below.
+
+**New in 0.9.34 (fixes):**
+
+- Red, Blue and Yellow: buying 10 or more Balls now says "I'll throw in a
+  PREMIER BALL, too!" on that purchase, not on the next one.
+- A Pokemon caught in a CRADLE BALL after it used MIMIC now keeps its
+  new level 1 moves instead of getting its old ones back.
+- The CRYSTAL BALL's review screen no longer calls a Pokemon SHINY when
+  the rest of the game shows it as a normal one.
+
+## 0.9.33
 
 **New in 0.9.33:**
 

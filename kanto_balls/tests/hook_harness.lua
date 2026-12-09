@@ -674,6 +674,27 @@ for _, gen in ipairs({ 1, 2 }) do
           local t = g2.data.text and g2.data.text["_PokemartBoughtItemText"]
           check(type(t) == "string" and t:find("to your PC.", 1, true),
             label .. " full pocket: the clerk did not say it went to the PC")
+          -- 0.9.34 (REQUESTS 1220, review :848): the till rings inside the
+          -- receipt box's preSound, after the box paged its text.  The
+          -- bonus line must land on THAT box, not the next purchase's.
+          rec.stubs["src.render.TextBox"] = {
+            substitute = function(_, t) return t end,
+            paginate = function(t) return { { t } } end,
+          }
+          local box = { preSound = function() end, pages = { { "Here you are!" } }, maxCols = 18 }
+          g2.stack:push(box)
+          local realReq = require
+          _G.require = function(n) return rec.stubs[n] or realReq(n) end
+          Bag_.add(g2.save, "POKE_BALL", 10, g2.data)
+          pcheck(label .. " till rings (live receipt)", Sound_.play, g2.data, "Purchase")
+          _G.require = realReq
+          g2.stack:pop()
+          rec.stubs["src.render.TextBox"] = nil
+          check(type(box.pages[1][1]) == "string" and box.pages[1][1]:find("PREMIER BALL", 1, true),
+            label .. " the live receipt did not show this purchase's bonus")
+          local shared = g2.data.text["_PokemartBoughtItemText"]
+          check(not (type(shared) == "string" and shared:find("PREMIER", 1, true)),
+            label .. " the bonus line was left for the NEXT purchase")
         end
         rec.modGame = priorModGame
       end
@@ -4195,6 +4216,39 @@ do
       for _, fn in ipairs(rec.events["world.stepped"] or {}) do fn({}) end
       check(rec.saveStore.chimeSteps == 0 and meet(16) ~= nil, label .. " the CHIME outlived 250 steps")
     end
+  end
+end
+
+------------------------------------------------------------ CRADLE AFTER MIMIC
+-- 0.9.34 (REQUESTS 1220, review :1235): the engine's clearVolatile writes
+-- volatile.mimicMoves back over mon.moves after the catch; the level-1 set
+-- the CRADLE BALL gives must survive it.
+do
+  local label = "cradle mimic"
+  local ok, err, rec = loadMod(2, { cheap_balls = false, canon_balls = true },
+    nil, "crystal", "crystal")
+  check(ok, label .. " entry chunk -> " .. tostring(err))
+  if ok then
+    local game = fakeGame()
+    rec.modGame = game
+    game.data.pokemon.ABRA = { growthRate = "MEDIUM_SLOW", baseStats = { hp = 25 } }
+    local Mon = rec.stubs["src.battle.gen2.Mon"]
+    Mon.growthFor = function() return {} end
+    Mon.experienceForLevel = function() return 0 end
+    Mon.movesAtLevel = function() return { { id = "TELEPORT" } } end
+    Mon.stats = function() return { hp = 11 } end
+    local mon = { species = "ABRA", level = 30, dvs = {}, moves = { { id = "MIMIC" } },
+      volatile = { mimicMoves = { { id = "PSYCHIC" } } } }
+    local realReq = require
+    _G.require = function(n) return rec.stubs[n] or realReq(n) end
+    for _, fn in ipairs(rec.events["pokemon.caught"] or {}) do
+      pcheck(label .. " caught", fn, { ball = "CRADLE_BALL", mon = mon, species = "ABRA", game = game })
+    end
+    _G.require = realReq
+    -- What completeBattle -> clearVolatile then does (gen2/Battle.lua clearVolatile).
+    if mon.volatile and mon.volatile.mimicMoves then mon.moves = mon.volatile.mimicMoves end
+    check(mon.level == 1 and mon.moves[1] and mon.moves[1].id == "TELEPORT",
+      label .. " the pre-catch moves came back over the level-1 set")
   end
 end
 
