@@ -1,3 +1,4 @@
+-- UNVERIFIED | none
 -- Too Many Balls  (mod id: kanto_balls -- the display name changed at
 -- 0.4.3 when the balls reached Johto; the ID never changes, it is in
 -- players' save bags, in mon.caughtBall and in the zip name)
@@ -78,7 +79,7 @@
 -- versioning with shop_events.)
 
 return function(mod)
-  local VERSION = "0.9.36"
+  local VERSION = "0.9.37-web.1"
   -- 0.9.1: 0.9.0 with two comments reworded for modkit's MK301 lint;
   -- 0.9.0 was pushed but never built.
   -- 0.9.0: ROUND 2, the first batch of the approved new balls
@@ -3815,7 +3816,7 @@ local CHIME_PAGES = { "The CHIME hums.\nCommon foes keep", "clear for 250\nquiet
         for _, s in ipairs(t.slots) do slots[#slots + 1] = s end
         local n = (t.scrap or 1) + (oc and 1 or 0)
         if n > 0 then slots[#slots + 1] = { n, SCRAP_ID } end
-        local outId, outLabel = oc and (t.id .. "_OC") or t.id, oc and (t.label .. "+") or t.label
+        local outId, outLabel = oc and (t.id .. "_OC") or t.id, oc and (t.label .. " OC") or t.label
         RECIPES[#RECIPES + 1] = {
           id = outId, label = outLabel, slots = slots, inputs = {}, learned = t.learned,
           made = { t.article or "Made a", outLabel .. "!" },
@@ -3831,6 +3832,14 @@ local CHIME_PAGES = { "The CHIME hums.\nCommon foes keep", "clear for 250\nquiet
     RECIPES[#RECIPES + 1] = { id = CHIME_ID, label = "FILTER CHIME", inputs = {},
       slots = { { 1, "HLW_APRICORN" } },
       made = { "Made a", "FILTER CHIME!" } }
+    -- Two first-craft milestones in both modes, using the same count
+    -- as BALLMAKER. The middle ranks retain Kurt's early progression.
+    RECIPES[#RECIPES+1]={id="REPEAT_BALL",label="REPEAT BALL",rank=1,
+      slots={{1,"POKE_BALL"},{1,"WHT_APRICORN"}},inputs={},
+      desc="Best if you caught\none like it."}
+    RECIPES[#RECIPES+1]={id="BOOMERANG_BALL",label="BOOMERANG BALL",rank=4,
+      slots={{2,"FEATHER_BALL"},{1,"GRN_APRICORN"}},inputs={},
+      desc="It comes back if\nit misses."}
   end
 
   -- Fill recipe.inputs from its slots against the running game's items.
@@ -4050,6 +4059,7 @@ local CHIME_PAGES = { "The CHIME hums.\nCommon foes keep", "clear for 250\nquiet
     end
     if recipe.slots and not resolveSlots(recipe) then return false end
     if not learnedOk(save, recipe) then return false end
+    if recipe.rank then return distinctFirstCrafts()>=PROFESSION.thresholds[recipe.rank] end
     if not on or mod.save:get("caseGiven") then return true end
     if recipe.cleanse then return true end
     local need = EARLY_NEED[recipe.id]
@@ -4320,6 +4330,75 @@ local CHIME_PAGES = { "The CHIME hums.\nCommon foes keep", "clear for 250\nquiet
     local Case = {}
     Case.__index = Case
     Case.isOpaque = true
+    Case.recipeOwner = "kanto_balls"
+    function Case.workshop()
+      local h=type(mod.find)=="function" and mod.find("road_craft_kit")
+      local e=h and h.exports
+      return e and type(e.openRecipe)=="function" and e or nil
+    end
+    function Case:news(history)
+      local api=journeyApi()
+      if api and type(api.showRecipeNews)=="function" then
+        local ok,shown=pcall(api.showRecipeNews,self.game,self,history)
+        return ok and shown
+      end
+    end
+    -- A signed field receipt counts once in the same book as an ordinary
+    -- Ball Case craft. Native balls qualify. Equipment and TMs never do.
+    function mod.exports.syncFieldCrafts(g)
+      if g~=mod.game or not g or not g.save or not g.data or not g.data.items then return end
+      local e=Case.workshop()
+      if not (e and type(e.fieldBallCrafts)=="function") then return end
+      local ok,ids=pcall(e.fieldBallCrafts,g)
+      if not ok or type(ids)~="table" then return end
+      for _,id in ipairs(ids) do
+        local item=type(id)=="string" and g.data.items[id]
+        if item and id:sub(-5)=="_BALL" and Bag.pocketOf(id,g.data)=="BALL" then recordFirstCraft(id) end
+      end
+    end
+    -- The same tests as the craft action, without charging or hiding plans
+    -- for lack of supplies. Tech-locked plus versions become news only at
+    -- their real threshold. The screen never needs a copy of Kurt's rules.
+    function mod.exports.getKnownRecipes(g)
+      if g~=mod.game or not (g and g.save and g.data and g.data.items and g.save.inventory) then return end
+      local rank,made=0,distinctFirstCrafts()
+      for i,n in ipairs(PROFESSION.thresholds) do if made>=n then rank=i end end
+      local out={schema=1,station="BALL CASE",rank=rank,plans={}}
+      if rawHeld(g.save,CASE_ID)<=0 then return out end
+      for _,r in ipairs(RECIPES)do
+        if g.data.items[r.id] and recipeUnlocked(g.save,r) and techOk(r) then
+          out.plans[#out.plans+1]={id=r.id,name=r.label,
+            tag=r.tech and ("TECH "..r.tech) or (r.learned and "PLAN" or nil)}
+        end
+      end
+      return out
+    end
+    function Case:focusRecipe(id)
+      if self.game.save~=self.save then return false end
+      self:enter(nil)
+      self.message,self.confirm,self.pages=nil,nil,nil
+      for i,r in ipairs(self:rows()) do
+        if r.recipe and r.recipe.id==id then self.index=i;self:rows();return true end
+      end
+      return false
+    end
+    function mod.exports.openRecipe(g,id,parent)
+      if g~=mod.game or not g or not g.stack or not g.save or not g.world or not g.world.map
+        or g.world.battleActive or g.stack:top()~=parent or rawHeld(g.save,CASE_ID)<=0 then return false end
+      if parent and parent.returnOwner and parent.returnOwner.recipeOwner==Case.recipeOwner then
+        g.stack:pop()
+        return g.stack:top()==parent.returnOwner and parent.returnOwner:focusRecipe(id)
+      end
+      local box=Case.new(g)
+      box.returnOwner=parent
+      if not box:focusRecipe(id) then return false end
+      -- StateStack:push invokes Case:enter(nil), which resets the cursor.
+      g.stack:push(box)
+      return box:focusRecipe(id)
+    end
+    for _,event in ipairs({"game.ready","save.loaded"})do
+      mod.events:on(event,function()mod.exports.syncFieldCrafts(mod.game)end)
+    end
 
     -- (0.8.12): Crystal's own parts, laid out like the Mart's
     -- buy list (src/ui/gen2/MartMenu.lua drawBuyList / drawDescription /
@@ -4535,6 +4614,8 @@ local CHIME_PAGES = { "The CHIME hums.\nCommon foes keep", "clear for 250\nquiet
     end
 
     function Case.new(game)
+      local api=journeyApi()
+      if api and type(api.observeRecipes)=="function" then pcall(api.observeRecipes,game) end
       local self = setmetatable({}, Case)
       self.game = game
       self.save = game and game.save
@@ -4564,6 +4645,13 @@ local CHIME_PAGES = { "The CHIME hums.\nCommon foes keep", "clear for 250\nquiet
         if self.index <= self.scroll then self.scroll = self.index - 1 end
         if self.index > self.scroll + 4 then self.scroll = self.index - 4 end
         return rows
+      end
+      if Case.workshop() then
+        rows[#rows+1]={kind="field",label="WORKSHOP"}
+      end
+      local journey=journeyApi()
+      if journey and type(journey.showRecipeNews)=="function" then
+        rows[#rows+1]={kind="recent",label="NEW PLANS"}
       end
       for _, recipe in ipairs(RECIPES) do
         -- Read the LIVE screen save every build: unlocks earned in this
@@ -4599,6 +4687,7 @@ local CHIME_PAGES = { "The CHIME hums.\nCommon foes keep", "clear for 250\nquiet
     -- The one place a ball is made from the case (moved out of update
     -- unchanged in 0.8.12 so the YES/NO can reach it).
     function Case:make(recipe)
+      if self.game.save~=self.save then self:close();return end
       local ok, reason = craft(self.save, self.data, recipe)
       if ok then
         -- TWO lines, always.  The message box is 20 wide with
@@ -4611,6 +4700,7 @@ local CHIME_PAGES = { "The CHIME hums.\nCommon foes keep", "clear for 250\nquiet
         -- 0.9.16: first crafts open HEAVY and LURE in Living with the Land.
         -- Recorded whatever the mode, so turning it on later counts them.
         recordFirstCraft(recipe.id)
+        self.afterCraft=true
       elseif reason == "pack full" then
         self.message = { "No room for it." }
       elseif reason == "tech" then
@@ -4646,6 +4736,10 @@ local CHIME_PAGES = { "The CHIME hums.\nCommon foes keep", "clear for 250\nquiet
         if input:wasPressed("a") or input:wasPressed("b") then
           -- 0.9.29: a reply can run to more than one page (the bench's).
           self.message = self.pages and table.remove(self.pages, 1) or nil
+          if not self.message and self.afterCraft then
+            self.afterCraft=nil
+            self:news(false)
+          end
         end
         return
       end
@@ -4692,6 +4786,13 @@ local CHIME_PAGES = { "The CHIME hums.\nCommon foes keep", "clear for 250\nquiet
           if self.sub and self.sub.kind == "ball" then self:enter({ kind = "mon" })
           else self:enter(nil) end
 
+        elseif row.kind == "field" then
+          local e=Case.workshop()
+          if self.returnOwner and self.returnOwner.recipeOwner=="road_craft_kit" then
+            self:close()
+          elseif e and self.game.save==self.save then e.openRecipe(self.game,nil,self) end
+        elseif row.kind == "recent" then
+          if not self:news(true) then self.message={"No new plans yet.","Try a first craft."} end
         elseif row.kind == "reshell" then
           self:enter({ kind = "mon" })
 
@@ -4838,6 +4939,9 @@ local CHIME_PAGES = { "The CHIME hums.\nCommon foes keep", "clear for 250\nquiet
         -- game's own item text (POKe, FRIEND, HEAVY, LURE BALL), "<NEXT>" being
         -- its line break; é written as e, this mod's spelling (POKeMON).
         local text = recipe.desc or BALL_DESC[recipe.id]
+        if recipe.tech and not techOk(recipe) then
+          text="TECH "..recipe.tech.." needed.\nOverclocked shell."
+        end
         if not text and recipe.early then
           local def = self.data and self.data.items and self.data.items[recipe.id]
           local d = def and def.description
@@ -4848,6 +4952,14 @@ local CHIME_PAGES = { "The CHIME hums.\nCommon foes keep", "clear for 250\nquiet
         for line in (text or ""):gmatch("[^\n]+") do
           detail[#detail + 1] = line
         end
+      elseif row.kind == "field" then
+        detail={"Trade supplies for","balls, TMs, gear."}
+      elseif row.kind == "recent" then
+        local made,rank=distinctFirstCrafts(),0
+        for i,n in ipairs(PROFESSION.thresholds)do if made>=n then rank=i end end
+        local nextRank=PROFESSION.thresholds[rank+1]
+        detail={"BALLMAKER RANK "..rank,
+          (nextRank and (made.."/"..nextRank) or made).." kinds. A LOG"}
       elseif row.kind == "stow" then
         Chrome.print("IN PACK " .. tostring(countOwnedInBag(self.save)), 1, 11)
         detail = { "Puts this mod's", "balls in the case." }

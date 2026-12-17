@@ -1,4 +1,9 @@
+<!-- UNVERIFIED | none -->
 # Changelog
+
+## 0.9.37-web.1 (2026-12-17, review build)
+
+Added the Ballmaker's first and last recipes, visible tech requirements, rank progress, Workshop access and a shared New Plans log. Recipe news uses Trainer Journey with the active UI Theme. A ball first made in Workshop counts toward the same profession. No double credit.
 
 All notable changes to Kanto Balls are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com); the top heading always
