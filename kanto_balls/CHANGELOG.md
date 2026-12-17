@@ -10,12 +10,24 @@ zips on one release is what broke the in-launcher updater, because the
 engine caches release assets per REPO and could not tell them apart. Shop
 Events was folded in; there is one mod and one zip now.
 
-## 0.9.35
+## 0.9.36
 
 **Updating from 0.8.8?** Two new things you can make at a Ball bench,
 the LURE CAPSULE and FILTER CHIME (0.9.32, each made from one HOLLOW
-APRICORN), Emerald cartridge export and trading (0.9.31), four fixes
-(0.9.34, 0.9.35), and everything listed under 0.9.31 below.
+APRICORN), Emerald cartridge export and trading (0.9.31), five fixes
+(0.9.34, 0.9.35, 0.9.36), and everything listed under 0.9.31 below.
+
+**New in 0.9.36:**
+
+- The "KURT flag name unresolved" line no longer shows in the mod
+  manager's error list every time the game starts.
+- Kurt again gives the BALL CASE to a player who has cleared the Slowpoke
+  Well but already has his LURE BALL (a save from before Too Many Balls,
+  or a full BALL pocket on his return): talk to him once more. Since
+  the game update of 9 December he only gave it on the visit when he
+  handed over the LURE BALL.
+
+## 0.9.35
 
 **New in 0.9.35:**
 

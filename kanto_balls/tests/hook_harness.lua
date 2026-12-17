@@ -60,10 +60,17 @@ local function engineStubs(generation, versionId, engineLine)
   local pushed = {}
   return {
     ["src.inventory.Bag"] = Bag,
-    ["src.mods.Runtime"] = {
-      reportError = function(id, msg) return id, msg end,
-      emit = function() end,
-    },
+    -- 0.9.36: rows are RECORDED, so a test can assert what reaches the
+    -- [ERRS] screen (rec.errs after loadMod).
+    ["src.mods.Runtime"] = (function()
+      local R = { rows = {} }
+      R.reportError = function(id, msg)
+        R.rows[#R.rows + 1] = tostring(id) .. ": " .. tostring(msg)
+        return id, msg
+      end
+      R.emit = function() end
+      return R
+    end)(),
     ["src.core.GameVersion"] = {
       generation = function() return generation end,
       get = function() return versionId or (generation == 2 and "gold" or "red") end,
@@ -88,17 +95,35 @@ local function engineStubs(generation, versionId, engineLine)
         return save.boxes
       end,
     },
-    -- Both real names, with their real numbers (engine/src/core/gen2/
-    -- FlagNames.lua:561 and :887). Carrying the DECOY matters: the retro
-    -- case below sets only flag 43, so a mod that read
-    -- EVENT_KURT_GAVE_YOU_LURE_BALL instead -- which is what 0.8.4-0.8.8
-    -- derived -- still fails here.
-    ["src.core.gen2.FlagNames"] = {
-      events = {
-        EVENT_CLEARED_SLOWPOKE_WELL = 43,
-        EVENT_KURT_GAVE_YOU_LURE_BALL = 53,
-      },
-    },
+    -- 0.9.36 (REQUESTS 2974): this used to stub src.core.gen2.FlagNames,
+    -- a module engine v0.4.10 DELETED -- so the harness stayed green while
+    -- every real boot posted "KURT flag name unresolved". The engine's
+    -- replacement is FlagIds, which maps names out of the game's own
+    -- constants (eventFlagOrder, 1-based, so id = index - 1). The REAL
+    -- file is loaded when the engine checkout is beside this repo, so it
+    -- cannot drift; the copy below is engine/src/core/gen2/FlagIds.lua
+    -- (v0.4.10) for an offline run. The names and numbers themselves
+    -- come from fakeGame's gen2Constants, with the DECOY (53) carried:
+    -- the retro case sets only flag 43.
+    ["src.core.gen2.FlagIds"] = (function()
+      local real = loadfile("../../engine/src/core/gen2/FlagIds.lua")
+      if real then return real() end
+      local F = {}
+      local function byName(constants, key)
+        if type(constants) ~= "table" then error("no Gen 2 constants.lua", 3) end
+        local order = constants[key]
+        if type(order) ~= "table" then error("constants.lua has no " .. key, 3) end
+        local map = {}
+        for index, name in pairs(order) do
+          if type(index) == "number" and type(name) == "string" then map[name] = index - 1 end
+        end
+        if next(map) == nil then error("constants.lua has an empty " .. key, 3) end
+        return map
+      end
+      function F.events(c) return byName(c, "eventFlagOrder") end
+      function F.engine(c) return byName(c, "engineFlagOrder") end
+      return F
+    end)(),
     ["src.core.gen2.Boxes"] = {
       NUM_BOXES = 14,
       box = function(save, index)
@@ -375,6 +400,15 @@ local function fakeGame(kurtKey, kurtKey2)
       items = vanillaItems, pokemon = {}, moves = {},
       gen2Marts = { lists = { { "POKE_BALL", "GREAT_BALL", "ULTRA_BALL" } } },
       gen2Palettes = { battleObjects = {} },
+      -- The import's event flag order, the shape FlagIds reads: 1-based,
+      -- holes as `false` (engine/tools/make_gold_manifest.py:1589). The
+      -- indices are the real ones from engine/tests/fixture_data/
+      -- gen2_event_flag_order.lua ([44] and [54], both lineages).
+      gen2Constants = { eventFlagOrder = {
+        [1] = "EVENT_TEMPORARY_UNTIL_MAP_RELOAD_1", [2] = false,
+        [44] = "EVENT_CLEARED_SLOWPOKE_WELL",
+        [54] = "EVENT_KURT_GAVE_YOU_LURE_BALL",
+      } },
       gen2Maps = { KURTS_HOUSE = { objects = {
         { index = 1, sprite = "SPRITE_KURT",
           scriptKey = kurtKey or "55:45e3" },
@@ -439,6 +473,7 @@ local function loadMod(generation, options, foundMods, versionId, engineLine)
   local ok, err = pcall(entry, mod)
   _G.require = realRequire
   rec.stubs = stubs
+  rec.errs = stubs["src.mods.Runtime"].rows
   return ok, err, rec
 end
 
@@ -4281,6 +4316,90 @@ do
     if mon.volatile and mon.volatile.mimicMoves then mon.moves = mon.volatile.mimicMoves end
     check(mon.level == 1 and mon.moves[1] and mon.moves[1].id == "TELEPORT",
       label .. " the pre-catch moves came back over the level-1 set")
+  end
+end
+
+------------------------------------------- REQUESTS 2974: KURT'S FLAG
+-- 0.9.35 posted "KURT flag name unresolved" to [ERRS] on every boot on
+-- engine v0.4.10, because it required src.core.gen2.FlagNames, which that
+-- engine deleted -- and this harness stubbed the deleted module, so it
+-- never saw it. Three checks:
+--   (a) no stub here names an engine module that does not exist,
+--   (b) a normal Gen 2 boot posts NO [ERRS] row, and the retro case (a
+--       save past the LURE BALL, flag 43 alone) still gets the case,
+--   (c) a game whose constants genuinely lack the name DOES report it,
+--       once, however many times game.ready fires.
+do
+  -- (a) only when the engine checkout sits beside this repo.
+  if io.open("../../engine/src/core/gen2/FlagIds.lua", "r") then
+    for name in pairs(engineStubs(2, "crystal", "gs")) do
+      if name:find("^src%.") then
+        local path = "../../engine/" .. name:gsub("%.", "/") .. ".lua"
+        local f = io.open(path, "r")
+        if f then f:close() end
+        check(f ~= nil, "STALE STUB: " .. name .. " is not in engine/src")
+      end
+    end
+  end
+
+  for _, ver in ipairs({ "crystal", "gold" }) do
+    local label = "2974 " .. ver
+    local ok, err, rec = loadMod(2, { canon_balls = true }, nil, ver)
+    check(ok, label .. " entry chunk -> " .. tostring(err))
+    if ok then
+      local game = fakeGame()
+      rec.modGame = game
+      rec.flags[43] = true
+      for _, fn in ipairs(rec.events["game.ready"] or {}) do
+        pcheck(label .. " ready", fn, { game = game })
+      end
+      -- Kurt's rows only: fakeGame carries no shop maps, so the two
+      -- "GEN2: no <shelf> shop found" rows are this fixture's gap, not a
+      -- boot fault (the Live set's real [ERRS] list has neither:
+      -- exchange/outbox/dev-notes-2973/ERRS_ROWS_LIVE_SET_2026-12-17.md).
+      for _, row in ipairs(rec.errs) do
+        check(not row:find("^kanto_balls: KURT"),
+          label .. " boot posted an [ERRS] row: " .. row)
+      end
+      for _, fn in ipairs(rec.events["script.started"] or {}) do
+        pcheck(label .. " kurt start", fn, { ctx = { scriptKey = "55:45e3" } })
+      end
+      for _, fn in ipairs(rec.events["script.ended"] or {}) do
+        pcheck(label .. " kurt end", fn,
+          { ctx = { scriptKey = "55:45e3" }, completed = true })
+      end
+      check(game.save.inventory.BALL_CASE == 1,
+        label .. " no case from Kurt on the rescue flag alone")
+    end
+
+    local okM, errM, recM = loadMod(2, { canon_balls = true }, nil, ver)
+    check(okM, label .. " missing-flag entry chunk -> " .. tostring(errM))
+    if okM then
+      local game = fakeGame()
+      game.data.gen2Constants.eventFlagOrder[44] = false
+      recM.modGame = game
+      for _ = 1, 3 do
+        for _, fn in ipairs(recM.events["game.ready"] or {}) do
+          pcheck(label .. " missing-flag ready", fn, { game = game })
+        end
+      end
+      local n = 0
+      for _, row in ipairs(recM.errs) do
+        if row == "kanto_balls: KURT flag name unresolved" then n = n + 1 end
+      end
+      check(n == 1, ("%s a missing flag reported %d times, want 1"):format(label, n))
+      -- ...and the bag diff still carries the return conversation.
+      for _, fn in ipairs(recM.events["script.started"] or {}) do
+        pcheck(label .. " fallback start", fn, { ctx = { scriptKey = "55:45e3" } })
+      end
+      game.save.inventory.LURE_BALL = 1
+      for _, fn in ipairs(recM.events["script.ended"] or {}) do
+        pcheck(label .. " fallback end", fn,
+          { ctx = { scriptKey = "55:45e3" }, completed = true })
+      end
+      check(game.save.inventory.BALL_CASE == 1,
+        label .. " the bag-diff fallback no longer gives the case")
+    end
   end
 end
 
