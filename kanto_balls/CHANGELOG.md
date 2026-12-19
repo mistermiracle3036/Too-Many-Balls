@@ -10,12 +10,17 @@ zips on one release is what broke the in-launcher updater, because the
 engine caches release assets per REPO and could not tell them apart. Shop
 Events was folded in; there is one mod and one zip now.
 
-## 0.9.37
+## 0.9.38
 
 **Updating from 0.8.8?** Two new things you can make at a Ball bench,
 the LURE CAPSULE and FILTER CHIME (0.9.32, each made from one HOLLOW
 APRICORN), Emerald cartridge export and trading (0.9.31), six fixes
-(0.9.34 to 0.9.37), and everything listed under 0.9.31 below.
+(0.9.34 to 0.9.38), and everything listed under 0.9.31 below.
+
+**New in 0.9.38:** 0.9.37 with a developer test file left out of the
+zip. 0.9.37 was built but never published.
+
+## 0.9.37
 
 **New in 0.9.37:**
 

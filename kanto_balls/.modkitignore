@@ -13,3 +13,4 @@
 # revision doing exactly nothing.  Name each file.
 tests/hook_harness.lua
 tests/pc_nolimit_engine_test.lua
+tests/sleep_field_time_test.lua
