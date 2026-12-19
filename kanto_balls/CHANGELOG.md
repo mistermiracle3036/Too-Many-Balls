@@ -1,6 +1,13 @@
 <!-- UNVERIFIED | none -->
 # Changelog
 
+## 0.9.38-web.2 (2026-12-19, test build)
+
+The Friends around Johto review build (0.9.37-web.1, below) with the
+published 0.9.38 on top: the DUSK BALL follows the time you slept to
+with Living with the Land (0.9.37), and the Kurt flag fix (0.9.36).
+Not a release: the Friends content is still the developer's to judge.
+
 ## 0.9.37-web.1 (2026-12-17, review build)
 
 Added the Ballmaker's first and last recipes, visible tech requirements, rank progress, Workshop access and a shared New Plans log. Recipe news uses Trainer Journey with the active UI Theme. A ball first made in Workshop counts toward the same profession. No double credit.
@@ -15,12 +22,26 @@ zips on one release is what broke the in-launcher updater, because the
 engine caches release assets per REPO and could not tell them apart. Shop
 Events was folded in; there is one mod and one zip now.
 
-## 0.9.36
+## 0.9.38
 
 **Updating from 0.8.8?** Two new things you can make at a Ball bench,
 the LURE CAPSULE and FILTER CHIME (0.9.32, each made from one HOLLOW
-APRICORN), Emerald cartridge export and trading (0.9.31), five fixes
-(0.9.34, 0.9.35, 0.9.36), and everything listed under 0.9.31 below.
+APRICORN), Emerald cartridge export and trading (0.9.31), six fixes
+(0.9.34 to 0.9.38), and everything listed under 0.9.31 below.
+
+**New in 0.9.38:** 0.9.37 with a developer test file left out of the
+zip. 0.9.37 was built but never published.
+
+## 0.9.37
+
+**New in 0.9.37:**
+
+- The DUSK BALL follows the time you slept to with Living with the Land.
+  Sleep into the evening and it works at its best in the grass; sleep
+  into the day and it works as a normal ball outdoors. Caves still count
+  as dark at any hour. Without Living with the Land nothing changes.
+
+## 0.9.36
 
 **New in 0.9.36:**
 
