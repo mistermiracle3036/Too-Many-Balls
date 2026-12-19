@@ -1903,23 +1903,45 @@ local CHIME_PAGES = { "The CHIME hums.\nCommon foes keep", "clear for 250\nquiet
       return s == "sleep" or s == "slp"
     end
 
-    local function inDarkPlace()
+    local function inDarkPlace(battle)
       local world = mod.world
       if world and world.overworld then
         world = world:overworld() or world
       end
       local env = world and world.map and world.map.def
         and world.map.def.environment
-      -- 0.9.4: night is the CLOCK's answer, world.tod
-      -- (World:applyPalettes, from World:timeOfDay), not world.daytime --
-      -- daytime is the palette, which a map header can pin (an indoor map
-      -- stays DAY-coloured at night) or a map.palette hook can change.
-      -- daytime stays only as the fallback when tod is absent.
+      -- REQUESTS 2663: inside a battle, read the battle's captured period
+      -- (battle.timeOfDay, set by World:startBattle -> World:timeOfDayId;
+      -- MORN_F=0, DAY_F=1, NITE_F=2, DARKNESS_F=3). That carries the field
+      -- period from Living with the Land when shifted, and the native period
+      -- when unshifted or when Land is absent.
       local night
-      if world and world.tod ~= nil then
-        night = world.tod == "NITE"
+      local todId = type(battle) == "table" and battle.timeOfDay or nil
+      if type(todId) == "number" then
+        night = todId == 2
       else
-        night = world and world.daytime == "NITE"
+        -- Fallback when no battle.timeOfDay is present: consult fieldClock
+        -- ungated, then world.tod / world.daytime as before.
+        local period
+        if type(mod.find) == "function" then
+          local ok, handle = pcall(mod.find, "living_with_the_land")
+          local api = ok and handle and type(handle.exports) == "table"
+            and handle.exports.living_with_the_land
+          if type(api) == "table" and type(api.fieldClock) == "function" then
+            local okClock, clock = pcall(api.fieldClock, mod.game)
+            if okClock and type(clock) == "table" and type(clock.period) == "string"
+                and clock.period ~= "" then
+              period = clock.period
+            end
+          end
+        end
+        if period ~= nil then
+          night = period == "NITE"
+        elseif world and world.tod ~= nil then
+          night = world.tod == "NITE"
+        else
+          night = world and world.daytime == "NITE"
+        end
       end
       return night or env == "CAVE" or env == "DUNGEON"
     end
@@ -2554,7 +2576,7 @@ local CHIME_PAGES = { "The CHIME hums.\nCommon foes keep", "clear for 250\nquiet
         end
 
       elseif ball == "DUSK_BALL" then
-        if inDarkPlace() then boostFlat(o, 3) end
+        if inDarkPlace(o.battle) then boostFlat(o, 3) end
 
       elseif ball == "REPEAT_BALL" then
         local save = mod.game and mod.game.save
