@@ -153,7 +153,11 @@ local mod = {
   },
   content = setmetatable({}, { __index = function() return registry end }),
   exports = {},
-  options = { define = function() end, get = function() return false end },
+  -- Correction on intake: CANON BALL SET is default-on and the DUSK BALL
+  -- is only this mod's ball with it on (main.lua:208). Answering false to
+  -- every option turned it off, so every rate stayed 45 before AND after.
+  options = { define = function() end,
+    get = function(_, key) if key == "canon_balls" then return true end return false end },
   events = { on = function(_, k, f) events[k] = events[k] or {}; table.insert(events[k], f) end },
   hooks = { wrap = function(_, k, f) hooks[k] = f end },
   log = { info = function() end, warn = function() end, error = function() end },
