@@ -10,12 +10,21 @@ zips on one release is what broke the in-launcher updater, because the
 engine caches release assets per REPO and could not tell them apart. Shop
 Events was folded in; there is one mod and one zip now.
 
-## 0.9.36
+## 0.9.37
 
 **Updating from 0.8.8?** Two new things you can make at a Ball bench,
 the LURE CAPSULE and FILTER CHIME (0.9.32, each made from one HOLLOW
-APRICORN), Emerald cartridge export and trading (0.9.31), five fixes
-(0.9.34, 0.9.35, 0.9.36), and everything listed under 0.9.31 below.
+APRICORN), Emerald cartridge export and trading (0.9.31), six fixes
+(0.9.34 to 0.9.37), and everything listed under 0.9.31 below.
+
+**New in 0.9.37:**
+
+- The DUSK BALL follows the time you slept to with Living with the Land.
+  Sleep into the evening and it works at its best in the grass; sleep
+  into the day and it works as a normal ball outdoors. Caves still count
+  as dark at any hour. Without Living with the Land nothing changes.
+
+## 0.9.36
 
 **New in 0.9.36:**
 
